@@ -75,9 +75,11 @@ then sets single fields on top.
 
 **A profile that cannot be honoured says so on the board.** An unknown name, an
 unknown field or a value out of range is a banner across the top of the stage
-saying what was asked, and that the numbers that could be honoured are used and
-the default for the rest. It never falls back silently — a comparison under a
-misspelt profile would otherwise be one board twice.
+saying what was asked and what happened to it. An unknown name honours nothing
+in it, and the board is shown with the default profile. A bad value names the
+field and the value; that field uses the profile's own value and the rest of the
+values apply. It never falls back silently — a comparison under a misspelt
+profile would otherwise be one board twice.
 
 ## Comparing two
 
@@ -93,8 +95,18 @@ lands in px, whether it clears the profile's floors, and the pane the board
 would need for its labels to land on the floor. Each profile is framed in its
 own `viewW`×`viewH` unless `--viewport` says one for all.
 
-The panels are shrunk to share a row, so the numbers printed are the true ones
-and the pictures are not. To judge a size by eye, open the page with one
-profile, at 100% browser zoom.
+Panels are stacked, each at 1:1 inside a dashed frame the size of its viewport,
+so the board's CSS px are the px printed and anything past the frame is overflow
+you can scroll to. The page says at the top to set browser zoom to 100% (⌘0);
+sizes are true only then.
 
 An unknown profile name is an error, not a panel.
+
+## Caveats
+
+- **`compare` and the audit disagree on label px.** For the issue-113 board at
+  1440×900, `compare` prints 11.3 px and the audit says 11.6. `compare` frames
+  with the page's own `fitView`, which leaves 32 px (and 86 px under a flow
+  strip) of margin; the audit's arithmetic is the view over the board's width
+  with no margin. Neither was changed, since moving the audit's number would move
+  warnings. Which is right is for #207 to decide.

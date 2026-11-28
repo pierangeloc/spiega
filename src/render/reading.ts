@@ -174,15 +174,17 @@ export function resolveProfile(record: ProfileRecord | null | undefined, who = '
   const named = knownProfile(name);
   const values = record?.values;
   if (!named && !(values && typeof values === 'object')) {
-    problems.push(`${who} asks for the reading profile "${name}", which this spiega does not have (it has ${known()})`);
+    problems.push(`${who} asks for the reading profile "${name}", which this spiega does not have (it has: ${known()}) — showing it with the default profile instead`);
   }
   const out: Record<string, number> = { ...(named ? PROFILES[name] : DEFAULT_PROFILE) };
+  // What a field that cannot be honoured falls back to, said with the number.
+  const base = named ? name : 'default';
   if (values && typeof values === 'object') {
     for (const [key, value] of Object.entries(values)) {
-      if (!isField(key)) { problems.push(`${who} sets reading.${key}, which is not a field of a reading profile`); continue; }
+      if (!isField(key)) { problems.push(`${who} sets reading.${key}, which is not a field of a reading profile — it is ignored and the rest applies`); continue; }
       const c = check(key, value);
       if (c.ok) out[key] = c.value;
-      else problems.push(`${who} sets reading.${key} to ${JSON.stringify(value)}, which ${c.why}`);
+      else problems.push(`${who} sets reading.${key} to ${JSON.stringify(value)}, which ${c.why} — ${key} uses the ${base} value (${out[key]}) and the rest of the values apply`);
     }
   }
   return { name, profile: out as ReadingProfile, problems };
@@ -219,20 +221,20 @@ export function parseViewer(search: string): Viewer {
   const asked = params.get('profile');
   if (asked !== null) {
     if (knownProfile(asked)) name = asked;
-    else problems.push(`this URL asks for ?profile=${asked}, which this spiega does not have (it has ${known()})`);
+    else problems.push(`this URL asks for ?profile=${asked}, which this spiega does not have (it has: ${known()}) — ignored, the board's own profile is used instead`);
   }
   for (const key of new Set([...params.keys()])) {
     if (!key.startsWith(PREFIX)) continue;
     const field = key.slice(PREFIX.length);
     const raw = params.get(key) ?? '';
     if (!isField(field)) {
-      problems.push(`this URL sets ?${key}, which is not a field of a reading profile (they are ${READING_FIELDS.join(', ')})`);
+      problems.push(`this URL sets ?${key}, which is not a field of a reading profile (they are ${READING_FIELDS.join(', ')}) — it is ignored and the rest applies`);
       continue;
     }
     // Number('') is 0, and an empty value is a typo rather than a zero.
     const c = check(field, raw.trim() === '' ? NaN : Number(raw));
     if (c.ok) values[field] = c.value;
-    else problems.push(`this URL sets ?${key}=${raw}, which ${c.why}`);
+    else problems.push(`this URL sets ?${key}=${raw}, which ${c.why} — ${field} keeps the profile's own value and the rest of the URL's values apply`);
   }
   return { name, values, problems };
 }
@@ -256,8 +258,9 @@ export function viewerProfile(record: ProfileRecord | null | undefined, viewer: 
 }
 
 /* The sentence the page's banner carries, or null when there is nothing to say.
-   It says what happened to the numbers, because a banner that only said "wrong
-   profile" would leave the reader to guess which ones they are looking at. */
+   Each problem says what became of the numbers itself — an unknown name shows
+   the board under the default, a bad value falls back for that one field — since
+   the two are different things and one closing clause cannot be true of both. */
 export function readingBanner(problems: readonly string[]): string | null {
-  return problems.length ? `${problems.join('; ')} — reading with the numbers that could be honoured, the default for the rest` : null;
+  return problems.length ? problems.join('. ') : null;
 }

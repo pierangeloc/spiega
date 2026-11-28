@@ -10,9 +10,9 @@
    Each panel is the board as the page would frame it — `fitView`, the page's
    own arithmetic, over a stage the size of the viewport — under one profile,
    with what that costs: how big the lettering lands, and whether it clears the
-   profile's floors. The panels are shrunk to sit side by side, so the numbers
-   printed are the true ones and the pictures are not; open the page at 100%
-   browser zoom with a single profile to judge the size itself.
+   profile's floors. Panels are stacked and drawn 1:1, so a reader at 100%
+   browser zoom judges the size they will really see, and the numbers printed
+   are the ones on screen.
 
    Pure: a board and some names in, a string out. The command reads the spec
    and writes the file. Browser-safe like the rest of src/board, which costs
@@ -98,13 +98,13 @@ export function compare(board: Board, names: readonly string[], viewport: Viewpo
 const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const px = (n: number | null): string => (n === null ? 'none' : `${round1(n)} px`);
 
-/* The page. `scale` is how much the panels are shrunk to share a row. */
+/* The page: one panel per profile, stacked, each at 1:1 — a CSS px on the board
+   is a CSS px on the screen, so the sizes printed are the sizes in front of the
+   reader. Shrinking the panels to share a row would make every one unreadable and
+   the numbers a lie, and reading is the whole question. */
 export function compareHTML(board: Board, names: readonly string[], viewport: Viewport | null = null): string {
   const { panels, svg, width, height } = compare(board, names, viewport);
-  const widest = Math.max(...panels.map(p => p.viewport.w));
-  const scale = Math.min(1, 1760 / (panels.length * (widest + 24)));
   const cards = panels.map(p => {
-    const w = p.viewport.w * scale, h = p.viewport.h * scale;
     const verdict = !p.inView ? 'pane too small to fit the board'
       : p.reads ? 'fits, and reads'
         : `fits, under the floor`;
@@ -118,10 +118,8 @@ export function compareHTML(board: Board, names: readonly string[], viewport: Vi
     return `<section class="panel ${p.reads ? 'reads' : 'under'}">
   <h2>${esc(p.name)} <span class="verdict">${esc(verdict)}</span></h2>
   <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  <div class="frame" style="width:${round1(w)}px;height:${round1(h)}px">
-    <div class="stage" style="width:${p.viewport.w}px;height:${p.viewport.h}px;transform:scale(${scale})">
-      ${p.view ? `<div class="pan" style="width:${width}px;height:${height}px;transform:translate(${round1(p.view.x)}px,${round1(p.view.y)}px) scale(${p.k})">${svg}</div>` : ''}
-    </div>
+  <div class="frame" style="width:${p.viewport.w}px;height:${p.viewport.h}px">
+    ${p.view ? `<div class="pan" style="width:${width}px;height:${height}px;transform:translate(${round1(p.view.x)}px,${round1(p.view.y)}px) scale(${p.k})">${svg}</div>` : ''}
   </div>
 </section>`;
   }).join('\n');
@@ -134,23 +132,26 @@ export function compareHTML(board: Board, names: readonly string[], viewport: Vi
   body{margin:0;background:${PAPER};color:${INK};font:13px/1.5 ${MONO};padding:24px}
   h1{font-size:17px;letter-spacing:.02em;margin:0 0 4px;text-transform:uppercase}
   .note{color:${MUTED};font-size:11.5px;margin:0 0 20px;max-width:90ch}
-  .row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+  .zoom{display:inline-block;margin:0 0 20px;padding:3px 10px;border-radius:5px;font-size:12px;font-weight:700;
+    color:${PAPER};background:${INK}}
+  .panel{margin:0 0 32px}
   .panel h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:0 0 6px}
   .verdict{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:9px;font-size:10.5px;
     letter-spacing:.06em;color:${PAPER};background:${INK}}
   .under .verdict{background:${ACCENT}}
   dl{display:grid;grid-template-columns:max-content 1fr;gap:1px 14px;margin:0 0 10px;font-size:12px}
   dt{color:${MUTED}} dd{margin:0}
-  .frame{border:1.5px solid ${INK};border-radius:6px;background:${PANEL};overflow:hidden;position:relative}
-  .stage{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden}
-  .pan{transform-origin:0 0}
+  /* The dashed frame is the window the board has to fit in; what pokes past it
+     is overflow, and scrolls rather than being cut. No border: it would eat into
+     the viewport's px. */
+  .frame{outline:2px dashed ${ACCENT};outline-offset:0;background:${PANEL};position:relative;overflow-x:auto;overflow-y:hidden}
+  .pan{position:absolute;left:0;top:0;transform-origin:0 0}
   .pan svg{display:block}
 </style></head>
 <body>
   <h1>${esc(board.title || 'Board')}</h1>
-  <p class="note">The board as the page would frame it under each reading profile. Panels are shown at ${Math.round(scale * 100)}% of their viewport so they fit one row; the pixel sizes printed are the true ones.</p>
-  <div class="row">
+  <p class="zoom">Set browser zoom to 100% (⌘0); sizes are true only then.</p>
+  <p class="note">The board as the page would frame it under each reading profile, each panel at 1:1 inside a dashed frame the size of its viewport. The pixel sizes printed are the sizes on screen.</p>
 ${cards}
-  </div>
 </body></html>`;
 }

@@ -192,7 +192,7 @@ await test('an unknown profile is a banner on the board, and the default numbers
   assert.match(html, /reading profile/);
   assert.match(html, /florr-13/, 'it names what was asked for');
   assert.match(html, /default, floor-13, small-screen, wide-screen/, 'and what there is');
-  assert.match(html, /default for the rest/, 'and what happens instead');
+  assert.match(html, /showing it with the default profile instead/, 'and what happens instead');
   // read under the defaults meanwhile, not under nothing
   assert.deepEqual({ ...readingOf(lost.getSnapshot()).profile }, { ...DEFAULT_PROFILE });
 });
@@ -209,11 +209,11 @@ await test('the agent is told too, on the reply that recorded it', () => {
 
 await test('a URL that cannot be honoured is a banner, and never a silent default', () => {
   for (const [search, said] of [
-    ['?profile=nope', /\?profile=nope, which this spiega does not have/],
-    ['?reading.pad=lots', /\?reading\.pad=lots, which is not a number/],
+    ['?profile=nope', /\?profile=nope, which this spiega does not have \(it has: default, floor-13, small-screen, wide-screen\) — ignored, the board's own profile is used instead/],
+    ['?reading.pad=lots', /\?reading\.pad=lots, which is not a number — pad keeps the profile's own value and the rest of the URL's values apply/],
     ['?reading.pad=', /\?reading\.pad=, which is not a number/],
     ['?reading.pad=-3', /\?reading\.pad=-3, which must be between 0 and 500/],
-    ['?reading.nonsense=1', /\?reading\.nonsense, which is not a field/],
+    ['?reading.nonsense=1', /\?reading\.nonsense, which is not a field.*ignored/],
     ['?profile=__proto__', /does not have/],
   ]) {
     const model = store(drawn(), { search }).getSnapshot();
@@ -222,6 +222,16 @@ await test('a URL that cannot be honoured is a banner, and never a silent defaul
   }
   assert.equal(readingWarning(store(drawn(), { search: '?profile=floor-13&reading.pad=60' }).getSnapshot()), null);
   assert.equal(readingBanner([]), null);
+  // An unknown name: nothing in it is honoured, and the banner says the board is shown under the default.
+  const unknown = readingBanner(resolveProfile({ name: 'florr-13' }).problems);
+  assert.equal(unknown, 'this board asks for the reading profile "florr-13", which this spiega does not have (it has: default, floor-13, small-screen, wide-screen) — showing it with the default profile instead');
+  // A bad value in an override: the field and the value are named, that field falls back, the rest applies.
+  const bad = resolveProfile({ name: 'floor-13', values: { pad: 9999, textFloor: 14 } });
+  assert.equal(bad.profile.textFloor, 14, 'the rest of the override applies');
+  assert.equal(bad.profile.pad, PROFILES['floor-13'].pad, 'the bad field falls back');
+  assert.equal(readingBanner(bad.problems),
+    `this board sets reading.pad to 9999, which must be between 0 and 500 — pad uses the floor-13 value (${PROFILES['floor-13'].pad}) and the rest of the values apply`);
+  assert.ok(!/default profile instead/.test(readingBanner(bad.problems)), 'a bad value is not an unknown name');
   // names that are properties of every object are still not profiles
   for (const name of ['constructor', 'toString', '__proto__']) {
     assert.equal(reading.knownProfile(name), false, name);
@@ -443,6 +453,13 @@ await test('the compare page is one static file with a panel per profile', () =>
   assert.ok(!/(?:src|href)="https?:/.test(html), 'and fetches nothing');
   assert.equal(html.split('class="panel ').length - 1, 2);
   assert.equal(html.split('<svg ').length - 1, 2, 'the board drawn once per panel');
+  // true size: stacked, each in a dashed frame of its viewport's px, no shrinking
+  assert.match(html, /Set browser zoom to 100% \(⌘0\); sizes are true only then\./);
+  assert.equal(html.split('scale(').length - 1, 2, 'the board\'s own fit per panel and no scale on top of it');
+  assert.equal(html.split('class="frame" style="width:1440px;height:900px"').length - 1, 2, 'a frame of the viewport\'s own size');
+  assert.ok(!/class="stage"|class="row"/.test(html), 'panels are not shrunk to share a row');
+  assert.match(html, /\.frame\{[^}]*outline:2px dashed[^}]*overflow-x:auto/, 'overflow is visible as overflow');
+  assert.ok(!/\.panel\{[^}]*(?:float|inline|flex)/.test(html), 'stacked');
   assert.match(html, /box labels<\/dt><dd>11\.3 px \(floor 12\)/);
   assert.match(html, /box labels<\/dt><dd>11\.3 px \(floor 13\)/);
   assert.match(html, /fits, under the floor/);
