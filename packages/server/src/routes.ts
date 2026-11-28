@@ -300,7 +300,7 @@ export const WriteRoutes = HttpRouter.use((router) =>
            out rides with the warnings, since that is the list an agent is
            told it was drawn but not drawn right (#209, #216). */
         const seen = measuredOn(entry.board, drawn.cleared);
-        const found = yield* Effect.promise(() => store.audit(drawn.surface, seen.get(drawn.chapter) ?? null));
+        const found = yield* Effect.promise(() => store.audit(drawn.surface, seen.get(drawn.chapter) ?? null, entry.board.profile));
         const { warnings: measured = [], measured: now, ...audit } = found ?? {};
         if (now) seen.set(drawn.chapter, now);
         return HttpServerResponse.jsonUnsafe({

@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { litKeys } from '../../../../src/board/camera.js';
 import { animateIn, seedOf } from '../../../../src/board/draw-on.js';
 
-import { currentSurface, unsavedWarning, type Model } from '../app/model.js';
+import { currentSurface, readingWarning, unsavedWarning, type Model } from '../app/model.js';
 import type { Msg } from '../app/msg.js';
 import { Steps } from './Steps.js';
 import { panTransform, panTransition, stageRender } from './drawing.js';
@@ -110,6 +110,7 @@ export function Stage({ model, dispatch }: {
   }, [drawing, model.viewing, model.replay.active, model.replay.chapterAt]);
 
   const unsaved = unsavedWarning(model);
+  const reading = readingWarning(model);
 
   return (
     <div className="stage" id="stage" ref={stage}
@@ -160,6 +161,12 @@ export function Stage({ model, dispatch }: {
           <div className="offline unsaved" id="unsaved">
             <span className="k">not being saved</span>
             <span className="msg" id="unsavedwhy">{unsaved}</span>
+          </div>
+        ) : null}
+        {reading ? (
+          <div className="offline unsaved" id="reading">
+            <span className="k">reading profile</span>
+            <span className="msg" id="readingwhy">{reading}</span>
           </div>
         ) : null}
       </div>

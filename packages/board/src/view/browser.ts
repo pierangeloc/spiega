@@ -48,6 +48,7 @@ export function browserStore(railOpen: boolean, exported: ExportConfig | null = 
     voice: narrator.voiceName,
     voices: narrator.voices(),
     following: readFollow(window),
+    search: location.search,
   }), (cmd, dispatch) => {
       runningCommand++;
       try {

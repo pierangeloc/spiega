@@ -118,6 +118,7 @@ const openConfig = {
   pos: Flag.String('pos').pipe(Flag.optional),
   browser: Flag.String('browser').pipe(Flag.optional),
   new: Switch('new'),
+  profile: Flag.String('profile').pipe(Flag.optional),
   board: Flag.String('board').pipe(Flag.optional),
   name: Flag.String('name').pipe(Flag.optional),
 } satisfies Command.Command.Config;
@@ -128,12 +129,35 @@ async function openHandler(cfg: OpenConfig): Promise<void> {
   // src/cli.ts already refused a positional board name before calling here
   // (`spiega open: board names require --board NAME …`) — see its own
   // `case 'open'`, unchanged by this move.
+  const wanted = Option.getOrNull(cfg.profile);
+  if (wanted !== null) {
+    const { unknownProfile } = await import('../../../src/board/choose-profile.js');
+    const why = unknownProfile(wanted);
+    if (why) {
+      console.error(`spiega open: ${why}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
   const { resolveBoard } = await import('../../../src/board/server.js');
   const u = await resolveBoard(undefined, { start: true });
   if (!u) {
     console.error('spiega: could not start a board (see $TMPDIR/spiega.log)');
     process.exitCode = 1;
     return;
+  }
+  /* Before the window: the name was checked above, before a board was started,
+     and this records it so the window opens on a board that already reads under
+     it (#223). */
+  if (wanted !== null) {
+    const { chooseProfile } = await import('../../../src/board/choose-profile.js');
+    const chosen = await chooseProfile(u, wanted);
+    if (!chosen.ok) {
+      console.error(`spiega open: ${chosen.error}`);
+      process.exitCode = 1;
+      return;
+    }
+    if (chosen.warnings.length) console.error(chosen.warnings.join('\n'));
   }
   const { showBoard, openBoard } = await import('../../../src/board/open.js');
   /* Raise the window this board is already in, rather than adding another.

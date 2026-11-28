@@ -22,6 +22,7 @@
    browser — which is the point of it living outside the page.
    ============================================================ */
 
+import { DEFAULT_PROFILE, type ReadingProfile } from '../render/reading.js';
 import type { FlowStep } from './state.js';
 
 export type Box = { x: number, y: number, w: number, h: number };
@@ -30,16 +31,23 @@ export type View = { x: number, y: number, k: number };
 export type Point = { x: number, y: number };
 export type Size = { w: number, h: number };
 
+/* The camera's share of the reading profile (#223): how much room it leaves,
+   how much it forgives, and how far out it will go. The numbers live in
+   src/render/reading.ts, with what each is for. */
+export type CameraPolicy = Pick<ReadingProfile, 'pad' | 'spare' | 'holdSlack' | 'minPane' | 'minZoom'>;
+
 export type FrameRequest = {
   subject: Box | null | undefined,
   canvas: Size,
   view: View,
   visible: Bounds,
   offset?: Point,
+  /* Which numbers to frame by; the default profile's when absent. */
+  policy?: CameraPolicy,
+  /* Breathing room, replacing both the policy's `pad` and its `spare` — the one
+     number they were before they were two. */
   pad?: number,
 };
-
-const PAD = 30;          // breathing room around the subject, in screen pixels
 
 /* The bounding box of some boxes, in canvas coordinates. */
 export function unionBox(boxes: Record<string, Box | undefined>, keys: Iterable<string>): Box | null {
@@ -76,11 +84,12 @@ const inside = (r: Bounds, v: Bounds, pad = 0): boolean =>
    `subject` and `offset` are canvas coordinates; `canvas` is the full canvas
    size; `visible` is the part of the stage a reader can actually see, in
    screen pixels — the steps bar sits over the bottom of it. */
-export function frame({ subject, canvas, view, visible, offset = { x: 0, y: 0 }, pad = PAD }: FrameRequest): View | null {
+export function frame({ subject, canvas, view, visible, offset = { x: 0, y: 0 }, policy = DEFAULT_PROFILE, pad: padded }: FrameRequest): View | null {
   if (!subject) return null;
+  const pad = padded ?? policy.pad, spare = padded ?? policy.spare;
   const { w: W, h: H } = canvas;
   const availW = visible.x1 - visible.x0, availH = visible.y1 - visible.y0;
-  if (availW < 60 || availH < 60) return null;
+  if (availW < policy.minPane || availH < policy.minPane) return null;
 
   const screen = (b: Box, k: number): Bounds => ({
     x0: (b.x + offset.x) * k + view.x, y0: (b.y + offset.y) * k + view.y,
@@ -89,13 +98,13 @@ export function frame({ subject, canvas, view, visible, offset = { x: 0, y: 0 },
 
   // the whole plan is on screen: hold it
   const whole: Bounds = { x0: view.x, y0: view.y, x1: view.x + W * view.k, y1: view.y + H * view.k };
-  if (inside(whole, visible, 2)) return null;
+  if (inside(whole, visible, policy.holdSlack)) return null;
 
   // the subject is on screen with room around it: hold that too
-  if (inside(screen(subject, view.k), visible, -pad)) return null;
+  if (inside(screen(subject, view.k), visible, -spare)) return null;
 
   // pull back only if it will not fit at the zoom the reader chose
-  const k = Math.max(0.05, Math.min(view.k,
+  const k = Math.max(policy.minZoom, Math.min(view.k,
     (availW - pad * 2) / Math.max(1, subject.w),
     (availH - pad * 2) / Math.max(1, subject.h)));
 
@@ -112,5 +121,27 @@ export function frame({ subject, canvas, view, visible, offset = { x: 0, y: 0 },
     k,
     x: place(W, visible.x0, visible.x1, (subject.x + subject.w / 2 + offset.x) * k),
     y: place(H, visible.y0, visible.y1, (subject.y + subject.h / 2 + offset.y) * k),
+  };
+}
+
+/* The view that shows the whole canvas: as large as fits the stage, never past
+   1.25, centred, with a margin that is deeper at the bottom when a steps bar
+   sits there. Null for a stage too small to fit sensibly, as mid-resize.
+
+   It is the page's own fit, here rather than in the update function so that
+   `spiega compare` frames a board by the same arithmetic the page does. The
+   margins, the 1.25 and the 12 are not in the reading profile yet — they are
+   fit policy, which #207 will decide — only the zoom floor is. */
+export function fitView(canvas: Size, stage: Size, hasFlow: boolean, policy: CameraPolicy = DEFAULT_PROFILE): View | null {
+  const W = Math.max(1, canvas.w);
+  const H = Math.max(1, canvas.h);
+  const aw = stage.w - 32;
+  const ah = stage.h - (hasFlow ? 86 : 32);
+  if (aw < 40 || ah < 40) return null;
+  const k = Math.max(policy.minZoom, Math.min(1.25, aw / W, ah / H));
+  return {
+    k,
+    x: (stage.w - W * k) / 2,
+    y: Math.max(12, (ah - H * k) / 2),
   };
 }

@@ -184,6 +184,12 @@ export const Chapter = Schema.Struct({ title: Schema.String, ...surface });
    drawn on now. */
 export const Board = Schema.Struct({
   title: Schema.String,
+  /* The reading profile the board was opened under (#223); absent means
+     `default`. Recorded by a `profile` op, and carried by an export. */
+  profile: Schema.optionalKey(Schema.Struct({
+    name: Schema.String,
+    values: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
+  })),
   chapter: Schema.String,
   chapters: Schema.Array(Chapter),
   ...surface,

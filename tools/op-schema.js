@@ -47,6 +47,7 @@ export const OWN_TOOL = {
   focus: 'board_step',
   settle: 'board_settle',
   chapter: 'board_chapter',
+  profile: 'board_open',
   amend: 'board_amend',
   clear: 'board_clear',
 };

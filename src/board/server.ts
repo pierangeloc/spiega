@@ -408,17 +408,25 @@ export function createServer({ board = null, name = DEFAULT_BOARD, persist = fal
    of it failed.
 
    `before` is what the last audit of the same surface found, so the warnings
-   say only what this batch changed (#209). */
-async function auditBoard(board: Board | Chapter, before: Measured | null): Promise<Audited | null> {
+   say only what this batch changed (#209).
+
+   `profile` is the board's own reading profile (#223) and nothing a viewer
+   chose in a URL: the audit is a fact about the board, and one person's window
+   must not change what an agent is told about the drawing. A profile that does
+   not resolve is read as the default here and shown as a banner on the board;
+   the op that recorded it already said so to the agent. */
+async function auditBoard(board: Board | Chapter, before: Measured | null, profile?: Board['profile']): Promise<Audited | null> {
   try {
     const { renderSVG } = await import('../render/render.js');
     const { audit, report, measuredWarnings, measuredOf } = await import('../render/audit.js');
+    const { resolveProfile } = await import('../render/reading.js');
+    const reading = resolveProfile(profile).profile;
     // The renderer takes a whole board; a chapter is handed over as one,
     // carrying the board-level fields it never reads (as in the board view's
     // drawing.ts).
     const whole: Board = 'log' in board ? board : { ...board, chapter: '', chapters: [], log: [], rev: 0 };
-    const found = audit(board, renderSVG(whole, { margin: 16, active: board.active }));
-    return { ...found, lines: report(found), warnings: measuredWarnings(found, before), measured: measuredOf(found) };
+    const found = audit(board, renderSVG(whole, { margin: 16, active: board.active }), reading);
+    return { ...found, lines: report(found), warnings: measuredWarnings(found, before, reading), measured: measuredOf(found) };
   } catch {
     return null;
   }

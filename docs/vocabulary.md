@@ -24,6 +24,7 @@ MCP tool. Ops are applied in order and the board is their accumulation.
 | `focus` | light one step; `null` clears | `step` (0-based) |
 | `remove` | delete a node and everything touching it | `id` |
 | `chapter` | set this surface aside and start the next one, under the same title | `title` |
+| `profile` | which reading profile the board is judged and framed by; set by `spiega open --profile`, see [reading-profile.md](reading-profile.md) | `name`, `values` |
 | `amend` | aim ops at a chapter already taught | `chapter` (number or title), `ops` |
 | `clear` | wipe the board | `keepTitle` |
 | `settle` | tidy the finished board once, then freeze positions and edge lanes | `positions`, `routes` (recorded result; omit when asking to settle) |
