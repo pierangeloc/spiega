@@ -7,7 +7,7 @@
    ============================================================ */
 
 import { applyOps, emptyBoard } from '../../../../src/board/state.js';
-import { frame, litKeys, unionBox, type View } from '../../../../src/board/camera.js';
+import { fitView, frame, litKeys, unionBox, type View } from '../../../../src/board/camera.js';
 import { clickNode, clickStep } from '../../../../src/board/script.js';
 import { locate, nextRate, worthAnOutline } from '../../../../src/board/tape.js';
 import type { Cmd } from './cmd.js';
@@ -21,6 +21,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   narratorDrives,
+  readingOf,
   replayEntries,
   visibleArea,
   type ChapterRef,
@@ -45,18 +46,8 @@ function removeChanged(list: readonly ChapterRef[], ref: ChapterRef): readonly C
  * Returns `null` when the stage is too small to fit sensibly (e.g. mid-resize).
  */
 function computeFitView(model: Model): View | null {
-  const W = Math.max(1, model.camera.canvas.w);
-  const H = Math.max(1, model.camera.canvas.h);
   const hasFlow = (currentSurface(model)?.flow.length ?? 0) > 0;
-  const aw = model.camera.stage.w - 32;
-  const ah = model.camera.stage.h - (hasFlow ? 86 : 32);
-  if (aw < 40 || ah < 40) return null;
-  const k = Math.max(0.05, Math.min(1.25, aw / W, ah / H));
-  return {
-    k,
-    x: (model.camera.stage.w - W * k) / 2,
-    y: Math.max(12, (ah - H * k) / 2),
-  };
+  return fitView(model.camera.canvas, model.camera.stage, hasFlow, readingOf(model).profile);
 }
 
 function withFit(model: Model, smooth: boolean): Model {
@@ -93,6 +84,7 @@ function withFrameStep(model: Model): Model {
     view: model.camera.view,
     visible: visibleArea(model),
     offset: model.camera.offset,
+    policy: readingOf(model).profile,
   });
   if (!nextView) return model;
   return {

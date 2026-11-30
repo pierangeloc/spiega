@@ -40,6 +40,7 @@
    ============================================================ */
 
 import type { Pt } from './ink.js';
+import { DEFAULT_PROFILE, type ReadingProfile } from './reading.js';
 import { MUTED } from './theme.js';
 
 type Rect = { x: number, y: number, w: number, h: number };
@@ -95,8 +96,12 @@ const NAMED = 4;
    than this says, so the warning comes early and names a size the reader is
    not actually suffering; on a smaller one, or a narrower pane, it comes late
    and the real size is worse than the one named. Either way the board is
-   drawn exactly as before — this only decides when the agent hears about it. */
-export const REFERENCE_VIEW = { w: 1440, h: 900 };
+   drawn exactly as before — this only decides when the agent hears about it.
+
+   The number lives in the reading profile now (#223), where a board can be
+   opened under another; this is the default's, kept for the callers that
+   name it. */
+export const REFERENCE_VIEW = { w: DEFAULT_PROFILE.viewW, h: DEFAULT_PROFILE.viewH };
 /* Lettering on a screen below these is deciphered rather than read: you can
    tell it is there and not what it says. Each kind of lettering has its own,
    because they are not read the same way. A label is the box's name, set in
@@ -106,9 +111,9 @@ export const REFERENCE_VIEW = { w: 1440, h: 900 };
    that board has to hear about it.
 
    12 is the floor #207 asserts on rendered text, and the two must not drift
-   apart. */
-export const TEXT_FLOOR = 12;
-export const SUB_FLOOR = 10;
+   apart. Both are the reading profile's (#223); these are the default's. */
+export const TEXT_FLOOR = DEFAULT_PROFILE.textFloor;
+export const SUB_FLOOR = DEFAULT_PROFILE.subFloor;
 /* How close a line may run past a box that is neither of its ends before it
    reads as touching it (#216). A lit line is 3px of ink and a box's outline
    wavers by a pixel or two, so at 2 units apart the two strokes meet; at 10
@@ -359,17 +364,28 @@ export function grazingArrows({ boxes, planned }: { boxes: Record<string, Rect>,
    largest or its smallest. The largest is what let one formula hold a board
    over the floor while every label on it sat under; the smallest would make
    one blob that shrank its own long word speak for a board of boxes. */
-export function smallText(r: Drawn): Small | null {
+export function smallText(r: Drawn, profile: ReadingProfile = DEFAULT_PROFILE): Small | null {
   if (!(r.width > 0) || !(r.height > 0)) return null;
-  const fit = Math.min(1, REFERENCE_VIEW.w / r.width, REFERENCE_VIEW.h / r.height);
+  const fit = Math.min(1, profile.viewW / r.width, profile.viewH / r.height);
   if (fit >= 1) return null;
-  const text = measureDrawing(r.svg).nodeText.filter(t => Number.isFinite(t.size));
+  const usual = usualSizes(r.svg);
   const below: Small['below'] = [];
-  for (const [of, floor, sub] of [['labels', TEXT_FLOOR, false], ['subs', SUB_FLOOR, true]] as const) {
-    const size = usualSize(text.filter(t => t.sub === sub).map(t => t.size));
+  for (const [of, floor] of [['labels', profile.textFloor], ['subs', profile.subFloor]] as const) {
+    const size = usual[of];
     if (size !== null && size * fit < floor) below.push({ of, px: size * fit, floor });
   }
   return below.length ? { fit, below } : null;
+}
+
+/* The size each kind of a drawing's lettering is mostly set in, in board
+   units, or null for a kind with none. Exported for `spiega compare`, which
+   multiplies them by how a profile frames the board. */
+export function usualSizes(svg: string): Record<Lettering, number | null> {
+  const text = measureDrawing(svg).nodeText.filter(t => Number.isFinite(t.size));
+  return {
+    labels: usualSize(text.filter(t => !t.sub).map(t => t.size)),
+    subs: usualSize(text.filter(t => t.sub).map(t => t.size)),
+  };
 }
 
 /* The size most of a list is set in; on a tie, the smaller. */
@@ -408,7 +424,7 @@ export function crossings(planned: Route[]): number {
 }
 
 /* The whole measurement, over a board the renderer has just drawn. */
-export function audit(spec: { nodes?: { id: string, kind?: string }[] }, r: Drawn) {
+export function audit(spec: { nodes?: { id: string, kind?: string }[] }, r: Drawn, profile: ReadingProfile = DEFAULT_PROFILE) {
   const { text, astray } = overprints(spec, r);
   return {
     over: text,
@@ -416,7 +432,7 @@ export function audit(spec: { nodes?: { id: string, kind?: string }[] }, r: Draw
     buried: buriedArrows(r),
     crossings: crossings(r.planned),
     grazed: grazingArrows(r),
-    small: smallText(r),
+    small: smallText(r, profile),
   };
 }
 
@@ -435,12 +451,13 @@ export function audit(spec: { nodes?: { id: string, kind?: string }[] }, r: Draw
 export function measuredWarnings(
   { grazed = [], small = null }: { grazed?: Grazed[], small?: Small | null },
   before: Measured | null = null,
+  profile: ReadingProfile = DEFAULT_PROFILE,
 ): string[] {
   const lines: string[] = [];
   if (small && small.below.some(b => !before?.small.includes(b.of))) {
     const land = small.below.map((b, i) =>
       `${b.of}${i ? '' : ' land'} at ${b.px.toFixed(1)}px, under ${b.floor}`).join(', and its ');
-    lines.push(`at ${REFERENCE_VIEW.w}×${REFERENCE_VIEW.h} this board fits at ${Math.round(small.fit * 100)}%, ` +
+    lines.push(`at ${profile.viewW}×${profile.viewH} this board fits at ${Math.round(small.fit * 100)}%, ` +
       `so its ${land}; a chapter break is where the rest of it goes`);
   }
   const fresh = grazed.filter(g => !before?.grazed.includes(grazeKey(g)));

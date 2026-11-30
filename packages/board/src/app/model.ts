@@ -25,6 +25,7 @@ import type {
   View,
 } from '../../../../src/board/camera.js';
 import { boardMap, type BoardMap } from '../../../../src/board/map.js';
+import { NO_VIEWER, parseViewer, readingBanner, viewerProfile, type Resolved, type Viewer } from '../../../../src/render/reading.js';
 import { groupRuns, lineStates, type GroupRun, type LineState } from '../../../../src/board/script.js';
 import { railMarks, tapeOf, type RailMark, type Section } from '../../../../src/board/tape.js';
 
@@ -106,6 +107,8 @@ export type Model = {
   readonly boardTag: string | null,
 
   readonly camera: CameraState,
+  /** What this viewer's URL chose for the reading profile (#223): theirs alone, steering their camera and nothing else. */
+  readonly viewer: Viewer,
   readonly playback: PlaybackState,
   readonly replay: ReplayState,
 
@@ -126,6 +129,8 @@ export type InitOptions = {
   readonly boardTag?: string | null,
   readonly stage?: Size,
   readonly stepsBarHeight?: number,
+  /** The page's query string, where `?profile=` and `?reading.<field>=` are read from. */
+  readonly search?: string,
 };
 
 export const FLOW_TICK_MS = 1600;
@@ -166,6 +171,8 @@ export function init(options: InitOptions = {}): Model {
       offset: { x: 0, y: 0 },
       stepsBarHeight: options.stepsBarHeight ?? 54,
     },
+
+    viewer: options.search ? parseViewer(options.search) : NO_VIEWER,
 
     playback: {
       narratorAvailable: options.narratorAvailable ?? false,
@@ -256,6 +263,16 @@ export function visibleArea(model: Model): Bounds {
   };
 }
 
+/** The reading profile this viewer's camera runs under: the board's, as the URL may have changed it. */
+export function readingOf(model: Model): Resolved {
+  return viewerProfile(model.board?.profile, model.viewer);
+}
+
+/** Warning text when the reading profile cannot be honoured, or `null` when it can. Never silent: a fallback to the defaults that said nothing would make two boards compared under a misspelt profile look the same. */
+export function readingWarning(model: Model): string | null {
+  return readingBanner(readingOf(model).problems);
+}
+
 /** Warning text when the board is not being saved to disk, or `null` when healthy. */
 export function unsavedWarning(model: Model): string | null {
   if (model.saving.saving || model.saving.why === 'memory') return null;
@@ -306,6 +323,9 @@ export function replayEntries(log: readonly LogEntry[]): LogEntry[] {
 export function cloneBoard(board: Board): Board {
   return {
     title: board.title,
+    // Only when recorded: a board with no profile is read as `default`, and a
+    // copy that grew one would differ from the board it is a copy of.
+    ...(board.profile ? { profile: { ...board.profile, ...(board.profile.values ? { values: { ...board.profile.values } } : {}) } } : {}),
     chapter: board.chapter,
     chapters: board.chapters.map(c => ({
       title: c.title,

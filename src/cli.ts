@@ -115,7 +115,7 @@ const die: (msg: string, code?: number) => never = (msg, code = 1) => { console.
 const GLOBAL_FLAGS = ['board', 'name'];
 const FLAGS: Record<string, string[]> = {
   serve: ['port', 'open', 'solo', 'quiet', 'tab', 'size', 'browser'],
-  open: ['tab', 'size', 'pos', 'browser', 'new'],
+  open: ['tab', 'size', 'pos', 'browser', 'new', 'profile'],
   focus: ['tab', 'size', 'browser'],
   install: ['detect', 'list', 'path', 'no-path', 'bin-dir'],
   'mcp-config': ['shape'],
@@ -127,6 +127,7 @@ const FLAGS: Record<string, string[]> = {
   chapter: [], chapters: [],
   clear: ['keep-title', 'force'],
   render: ['o', 'out', 'step'],
+  compare: ['profiles', 'viewport', 'o', 'out'],
   snapshot: ['o', 'out'],
   boards: [], url: [], doctor: [], migrate: [],
   stop: ['all', 'server'],
@@ -282,6 +283,7 @@ const HELP = `spiega — a hand-drawn board an agent draws on while it explains
   serve [--port N] [--open]     start the board and keep it running (--solo: own process)
   open [--tab] [--size WxH]     show the board: raise its window, or open one
        [--new]                  a second window of the same board
+       [--profile NAME]         judge and frame it by another reading profile
   version                       which copy this is, and where it came from
   doctor                        check that agents are reading the current version
   migrate                       move everything over from the old handwave name
@@ -304,6 +306,7 @@ const HELP = `spiega — a hand-drawn board an agent draws on while it explains
   chapters                      the chapters of this explanation, and which is live
   clear [--keep-title]          wipe the board
   render <spec.json> -o F.html  render a spec to a standalone file, no server
+  compare <spec.json> --profiles A,B   the spec framed under each reading profile, side by side
   snapshot [-o F.html]          save the live board as a standalone file
   boards                        every board running, and which one this shell uses
   focus                         bring this session's board to the front (opens one if needed)
@@ -355,6 +358,7 @@ which is the right place to pan and zoom. A terminal pane has to push every fram
 through the TTY, so it is good for glancing and for stepping a flow, not for roaming.
   --tab          an ordinary browser tab instead of its own window
   --size 1100x900 --pos 60,60
+  --profile floor-13   judge and frame the board by another reading profile (docs/reading-profile.md)
   --browser brave`;
 
 const FLAG_HELP: Record<string, readonly [string, string]> = {
@@ -369,12 +373,15 @@ const FLAG_HELP: Record<string, readonly [string, string]> = {
   pos: ['X,Y', 'window position, e.g. 60,60'],
   browser: ['NAME', 'browser to launch (e.g. brave)'],
   new: ['', 'open a second window instead of raising the existing one'],
+  profile: ['NAME', 'reading profile to judge and frame the board by (default, floor-13, small-screen, wide-screen)'],
   chapter: ['N|TITLE', 'target a chapter already taught'],
   step: ['N|OFF', 'tie a line to a step, or select a render step'],
   edge: ['FROM>TO', 'tie a line to an edge'],
   match: ['TEXT', 'find a transcript line by text'],
   'keep-title': ['', 'retain the current title'],
   force: ['', 'skip the clear confirmation'],
+  profiles: ['A,B', 'comma-separated reading profiles to frame the board under'],
+  viewport: ['WxH', 'frame every panel in this viewport (default: each profile’s own, 1440x900)'],
   o: ['FILE', 'output file'], out: ['FILE', 'output file (alias for -o on render and snapshot)'],
   all: ['', 'stop all boards'], server: ['', 'stop the shared server'],
   detect: ['', 'show detected install targets without writing files'],
@@ -404,6 +411,7 @@ const COMMAND_HELP: Record<string, readonly [string, string]> = {
   chapters: ['', 'List chapters and the live chapter.'],
   clear: ['', 'Wipe this board.'],
   render: ['<SPEC.JSON>', 'Render a spec to a standalone HTML file, without a server.'],
+  compare: ['<SPEC.JSON> --profiles A,B', 'Frame a spec under several reading profiles, side by side, in one HTML file.'],
   snapshot: ['', 'Save the live board as standalone HTML.'],
   boards: ['', 'List running and saved boards and this shell’s board.'],
   url: ['', 'Print this board’s URL.'],
@@ -731,6 +739,32 @@ const main = async () => {
       const out = value(flag('o')) || value(flag('out')) || file.replace(/\.json$/, '') + '.html';
       fs.writeFileSync(out, html);
       console.log(out);
+      return;
+    }
+
+    /* One static page, a panel per profile (#223). A name it does not know is
+       refused outright: a panel quietly using the defaults would make the
+       comparison show two identical boards. */
+    case 'compare': {
+      const file = positional()[0];
+      if (!file) die('spiega compare: give me a spec file');
+      const names = String(flag('profiles') || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (!names.length) die('spiega compare: say which profiles with --profiles A,B (try spiega open --help for their names)');
+      const size = flag('viewport') ? /^(\d+)x(\d+)$/i.exec(String(flag('viewport'))) : null;
+      if (flag('viewport') && !size) die('spiega compare: --viewport is WxH, e.g. 1440x900');
+      const spec: BoardSpec = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const { emptyBoard, applyOps } = await import('./board/state.js');
+      const { compareHTML } = await import('./board/compare.js');
+      const { specToOps } = await import('./spec.js');
+      const board = emptyBoard();
+      applyOps(board, specToOps(spec));
+      let html: string;
+      try {
+        html = compareHTML(board, names, size ? { w: Number(size[1]), h: Number(size[2]) } : null);
+      } catch (e) { return die(`spiega compare: ${(e as Error).message}`); }
+      const out = value(flag('o')) || value(flag('out')) || file.replace(/\.json$/, '') + '-compare.html';
+      fs.writeFileSync(out, html);
+      console.log(path.resolve(out));
       return;
     }
 

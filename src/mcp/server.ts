@@ -336,6 +336,11 @@ const TOOLS = [
       properties: {
         tab: { type: 'boolean', description: 'An ordinary browser tab instead of its own window.' },
         size: { type: 'string', description: 'Window size, e.g. "1200x900".' },
+        profile: {
+          type: 'string',
+          description: 'The reading profile the board is judged and framed by: default, floor-13, small-screen or wide-screen. ' +
+            'It decides the lettering floors and the screen the audit warns against. Leave it out for the default.',
+        },
       },
     },
   },
@@ -388,6 +393,7 @@ interface Args {
   path?: string;
   tab?: boolean;
   size?: string;
+  profile?: string;
 }
 
 async function call(name: string | undefined, args: Args = {}): Promise<string> {
@@ -471,6 +477,11 @@ async function call(name: string | undefined, args: Args = {}): Promise<string> 
 
     case 'board_open': {
       const u = await url();
+      if (typeof args.profile === 'string') {
+        const { chooseProfile } = await import('../board/choose-profile.js');
+        const chosen = await chooseProfile(u, args.profile);
+        if (!chosen.ok) throw new Error(chosen.error);
+      }
       const { showBoard } = await import('../board/open.js');
       // the board's own name, which is the tag in its window title
       const name = u.split('/b/')[1]?.replace(/\/$/, '') || '';

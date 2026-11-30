@@ -25,6 +25,7 @@ import type {
 } from '@spiega/core';
 
 import { KINDS } from '../render/glyphs.js';
+import { resolveProfile, valuesOf } from '../render/reading.js';
 import { scriptSteps } from './script.js';
 
 /* The domain, re-exported from where the reducer's callers have always asked
@@ -237,7 +238,7 @@ function chapterWanted(board: Board, want: number | string | undefined): number 
    lives here rather than in @spiega/core because this module is bundled into
    the board page and may not value-import a bare specifier; the generator
    runs in node and reaches it by path. */
-export const NOT_AMENDABLE = new Set(['amend', 'chapter', 'clear', 'title']);
+export const NOT_AMENDABLE = new Set(['amend', 'chapter', 'clear', 'title', 'profile']);
 
 /* Draw into a chapter that is no longer the one being drawn on.
 
@@ -618,6 +619,8 @@ function applyOne(board: Board, op: Op, sweep: Sweep, warnings: string[] = []): 
   switch (op.op) {
     case 'clear': {
       const t = op.keepTitle ? board.title : '';
+      // The reading profile is how the board is viewed, not what is on it, and
+      // emptyBoard() has no `profile` to overwrite it with: it survives a clear.
       Object.assign(board, emptyBoard(), { title: t });
       dropIndexes(board);
       sweep.ids.length = 0;
@@ -704,6 +707,23 @@ function applyOne(board: Board, op: Op, sweep: Sweep, warnings: string[] = []): 
       board.title = op.text || '';
       if (board.chapters.length) warnings.push(standing(board));
       break;
+
+    /* Which reading profile the board is read under (#223). Any name is
+       recorded, because refusing one would lose the line from the log; one this
+       build has no preset for is said here, to the agent, and drawn as a banner
+       on the board, and is read under the defaults meanwhile. What lands in the
+       log is the op with the numbers the name stands for filled in, so a replay
+       or a screenshot is traceable to its settings even if the preset is
+       retuned. */
+    case 'profile': {
+      const r = resolveProfile({ name: op.name, values: op.values });
+      warnings.push(...r.problems);
+      const named = r.problems.length === 0 || !!op.values;
+      const values = named ? valuesOf(r.profile) : undefined;
+      op = values ? { ...op, values } : op;
+      board.profile = values ? { name: op.name, values } : { name: op.name };
+      break;
+    }
 
     /* A line may name the step it explains, so the rail can light the part of
        the script the current step is about — `step` is the number as it shows
@@ -997,6 +1017,7 @@ export function applyOps(board: Board, ops: unknown): ApplyOpsResult {
    its head; below it, never compact. */
 export function boardOps(board: Board): Op[] {
   const ops: Op[] = [{ op: 'title', text: board.title || '' }];
+  if (board.profile) ops.push({ op: 'profile', ...board.profile });
   /* Each chapter rebuilt in the order it was taught, each opened by the op
      that starts it. The first `chapter` lands on an empty surface and so only
      names it, which is exactly what it did the first time round. */

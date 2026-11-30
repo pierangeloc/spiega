@@ -57,8 +57,13 @@ export interface BoardStoreShape {
      where the board cannot be rendered — the ops landed and an explanation
      does not stop because the measurement of it failed. `before` is what the
      last audit of the same surface found, so its warnings say only what is
-     new. */
-  readonly audit: (surface: Board | Chapter, before: Measured | null) => Promise<Audited | null>;
+     new. `profile` is the board's reading profile, which decides the floors
+     and the screen the audit judges by (#223). */
+  readonly audit: (
+    surface: Board | Chapter,
+    before: Measured | null,
+    profile?: Board['profile'],
+  ) => Promise<Audited | null>;
 }
 
 /* An audit is handed back to the caller as it came, all but its `warnings`:

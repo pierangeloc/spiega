@@ -244,6 +244,18 @@ const ClearOp = Schema.Struct({
 
 const ChapterOp = Schema.Struct({ op: Schema.Literal('chapter'), title: str });
 
+/* Which reading profile the board is read under (#223), recorded as an op so
+   the log, a replay and a compaction all carry it. `values` are the numbers the
+   name stood for when it was chosen (src/render/reading.ts); the reducer reads
+   them over the named preset, so a screenshot is traceable to its settings. The
+   name is any string: one this build has no preset for is shown on the board as
+   a banner, and refusing it here would only lose the log line. */
+const ProfileOp = Schema.Struct({
+  op: Schema.Literal('profile'),
+  name: Schema.String,
+  values: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
+});
+
 const SettleOp = Schema.Struct({
   op: Schema.Literal('settle'),
   /* Optional, because the two spellings arrive at the same route. An agent
@@ -297,6 +309,7 @@ export const OPS = {
   focus: FocusOp,
   remove: RemoveOp,
   chapter: ChapterOp,
+  profile: ProfileOp,
   amend: AmendOp,
   clear: ClearOp,
   settle: SettleOp,
