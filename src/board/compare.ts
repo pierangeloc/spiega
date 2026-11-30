@@ -88,7 +88,10 @@ export function compare(board: Board, names: readonly string[], viewport: Viewpo
     );
     return {
       name, profile, viewport: stage, k, labelPx, subPx, inView: view !== null, reads,
-      needs: want > 0 ? { w: Math.ceil(drawn.width * want + 32), h: Math.ceil(drawn.height * want + (hasFlow ? 86 : 32)) } : null,
+      needs: want > 0 ? {
+        w: Math.ceil(drawn.width * want + profile.fitMargin),
+        h: Math.ceil(drawn.height * want + (hasFlow ? profile.fitStepsMargin : profile.fitMargin)),
+      } : null,
       view: view && { x: view.x, y: view.y },
     };
   });

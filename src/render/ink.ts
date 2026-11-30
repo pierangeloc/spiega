@@ -259,6 +259,7 @@ export function wrapText(s: string | null | undefined, max = 24, maxLines = 5): 
    what was typed: about two hundred pixels of lettering at each size, which is
    the width the standard boxes already have. A single word longer than that is
    left whole, since a name cut in half is a different name. */
+export const NODE_TITLE_SIZE = 13.5;
 export const NODE_TITLE_CHARS = 22;
 export const NODE_SUB_CHARS = 30;
 export const NODE_TEXT_LINES = 3;

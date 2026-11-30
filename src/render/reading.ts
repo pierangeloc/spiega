@@ -41,6 +41,11 @@ export type ReadingProfile = {
      test of 2026-11-28 put it: readable without leaning in, for dark and lit
      text alike. */
   readonly textFloor: number,
+  /* The screen size, in px, Follow aims to bring a lit box's label up to when
+     a step is lit (#207). 13 is where the by-eye test of 2026-11-28 put
+     comfortable reading — 10 px edge tags at the same scale — without zooming
+     a step so close that its neighbours vanish. */
+  readonly textTarget: number,
   /* The same for a sub, the detail under a label. Smaller and greyed, and
      greyed lettering goes before ink does, so it has a floor of its own. 10 is
      what #209 set and every committed board clears it. */
@@ -72,6 +77,24 @@ export type ReadingProfile = {
   /* The camera never zooms out past this, whatever it is asked to fit. 0.05
      keeps a wide board a drawable speck rather than a zero that divides. */
   readonly minZoom: number,
+  /* Margin, in screen pixels, subtracted from the stage when fitting the whole
+     board (16 px on each side, and top and bottom when there is no steps bar).
+     32 keeps the board's outer ink off the frame without shrinking a wide board
+     more than it must. */
+  readonly fitMargin: number,
+  /* Vertical margin, in screen pixels, reserved when fitting a board with a
+     flow: the 32 px of ordinary margin plus 54 px for the floating steps bar
+     at the bottom of the stage, so the last row of boxes does not sit behind
+     the controls. */
+  readonly fitStepsMargin: number,
+  /* The furthest `fitView` will zoom in on a small board. 1.25 lets a two-box
+     sketch breathe a little on a big monitor without turning its lettering into
+     a billboard. */
+  readonly fitMaxZoom: number,
+  /* Minimum distance, in screen pixels, from the top edge of the stage when
+     `fitView` places the board. 12 keeps a tall board's title clear of the
+     pane's top chrome. */
+  readonly fitTopInset: number,
 };
 
 export type ReadingField = keyof ReadingProfile;
@@ -83,6 +106,7 @@ export type ReadingField = keyof ReadingProfile;
    would honestly want to try. */
 const LIMITS: Readonly<Record<ReadingField, readonly [number, number]>> = {
   textFloor: [1, 100],
+  textTarget: [1, 100],
   subFloor: [1, 100],
   viewW: [200, 10000],
   viewH: [200, 10000],
@@ -91,6 +115,10 @@ const LIMITS: Readonly<Record<ReadingField, readonly [number, number]>> = {
   holdSlack: [0, 100],
   minPane: [1, 1000],
   minZoom: [0.001, 1],
+  fitMargin: [0, 500],
+  fitStepsMargin: [0, 500],
+  fitMaxZoom: [0.1, 10],
+  fitTopInset: [0, 500],
 };
 
 export const READING_FIELDS = Object.keys(LIMITS) as ReadingField[];
@@ -98,9 +126,11 @@ export const READING_FIELDS = Object.keys(LIMITS) as ReadingField[];
 const isField = (key: string): key is ReadingField => Object.hasOwn(LIMITS, key);
 
 /* Today's numbers, exactly. They were `TEXT_FLOOR`, `SUB_FLOOR` and
-   `REFERENCE_VIEW` in audit.ts and `PAD` and four literals in camera.ts. */
+   `REFERENCE_VIEW` in audit.ts, `PAD` and the camera and fit literals in
+   camera.ts, plus the 13 px label target from #207. */
 export const DEFAULT_PROFILE: ReadingProfile = Object.freeze({
   textFloor: 12,
+  textTarget: 13,
   subFloor: 10,
   viewW: 1440,
   viewH: 900,
@@ -109,7 +139,30 @@ export const DEFAULT_PROFILE: ReadingProfile = Object.freeze({
   holdSlack: 2,
   minPane: 60,
   minZoom: 0.05,
+  fitMargin: 32,
+  fitStepsMargin: 86,
+  fitMaxZoom: 1.25,
+  fitTopInset: 12,
 });
+
+/* The share of a reading profile that decides how far the whole board is scaled
+   to fit a stage. Shared by `fitView` (the page) and `smallText` (the audit),
+   so the two cannot disagree on how big a board's lettering lands (#207). */
+export type FitPolicy = Pick<ReadingProfile, 'minZoom' | 'fitMargin' | 'fitStepsMargin' | 'fitMaxZoom'>;
+
+export function fitScale(
+  canvas: { w: number, h: number },
+  stage: { w: number, h: number },
+  hasFlow: boolean,
+  policy: FitPolicy = DEFAULT_PROFILE,
+): number | null {
+  const W = Math.max(1, canvas.w);
+  const H = Math.max(1, canvas.h);
+  const aw = stage.w - policy.fitMargin;
+  const ah = stage.h - (hasFlow ? policy.fitStepsMargin : policy.fitMargin);
+  if (aw < 40 || ah < 40) return null;
+  return Math.max(policy.minZoom, Math.min(policy.fitMaxZoom, aw / W, ah / H));
+}
 
 /* The named presets. Each is the default with the few numbers that make it
    worth naming; a preset says what it changes, so a reader of the registry

@@ -11,7 +11,7 @@ import type { Body } from './theme.js';
 import {
   roughRect, roughLine, roughEllipse, roughArc, roughPoly, roundedPts,
   stroke, fill, text, hashSeed, rng, wrapText, NOTE_LINES, lettering,
-  nodeText, NODE_TITLE_LH, NODE_SUB_LH, tabSize, waver, round2 } from './ink.js';
+  nodeText, NODE_TITLE_SIZE, NODE_TITLE_LH, NODE_SUB_LH, tabSize, waver, round2 } from './ink.js';
 import type { Pt } from './ink.js';
 import { measureMath, drawMath } from './math.js';
 
@@ -37,7 +37,7 @@ const castShadow = (d: string, dx = SH_DX, dy = SH_DY): string =>
 /* A title and a sub, each wrapped (see nodeText), the block centred on `cy`. A
    title of one line over a sub of one line lands exactly where it always did;
    every extra line moves the block up by half a line so it grows both ways. */
-const labelBlock = (cx: number, cy: number, title: string | undefined, subtitle: string | undefined, { titleSize = 13.5, color = INK }: { titleSize?: number, color?: string } = {}): string => {
+const labelBlock = (cx: number, cy: number, title: string | undefined, subtitle: string | undefined, { titleSize = NODE_TITLE_SIZE, color = INK }: { titleSize?: number, color?: string } = {}): string => {
   if (!title) return '';
   const t = nodeText(title, subtitle);
   const top = cy + (subtitle ? -3 : 4.5) - t.extra / 2;

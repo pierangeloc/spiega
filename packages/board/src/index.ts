@@ -26,6 +26,7 @@ export {
   replayEntries,
   unsavedWarning,
   visibleArea,
+  type CameraOwner,
   type CameraState,
   type Caption,
   type ChapterRef,

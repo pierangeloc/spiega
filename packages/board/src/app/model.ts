@@ -49,10 +49,14 @@ export type Caption = {
 /** Index into `board.chapters`, or `null` for the live chapter. */
 export type ChapterRef = number | null;
 
+/** Who currently owns the camera view (#207). New content mid-step never moves
+    the camera; outside a step, only a `fit` view refits automatically. */
+export type CameraOwner = 'fit' | 'follow' | 'reader';
+
 export type CameraState = {
   readonly view: View,
   readonly smooth: boolean,
-  readonly userMoved: boolean,
+  readonly owner: CameraOwner,
   readonly following: boolean,
   readonly stage: Size,
   readonly canvas: Size,
@@ -163,7 +167,7 @@ export function init(options: InitOptions = {}): Model {
     camera: {
       view: { x: 0, y: 0, k: 1 },
       smooth: false,
-      userMoved: false,
+      owner: 'fit',
       following: options.following ?? true,
       stage: options.stage ?? { w: 0, h: 0 },
       canvas: { w: 0, h: 0 },

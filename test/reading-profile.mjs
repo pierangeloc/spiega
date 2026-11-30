@@ -76,8 +76,9 @@ await test('the default profile is exactly the numbers that were constants', () 
   // Written out, not read back from the module: this is the test that fails
   // when someone "tidies" a default.
   assert.deepEqual({ ...DEFAULT_PROFILE }, {
-    textFloor: 12, subFloor: 10, viewW: 1440, viewH: 900,
+    textFloor: 12, textTarget: 13, subFloor: 10, viewW: 1440, viewH: 900,
     pad: 30, spare: 30, holdSlack: 2, minPane: 60, minZoom: 0.05,
+    fitMargin: 32, fitStepsMargin: 86, fitMaxZoom: 1.25, fitTopInset: 12,
   });
   assert.equal(TEXT_FLOOR, 12);
   assert.equal(SUB_FLOOR, 10);
@@ -135,24 +136,25 @@ await test('a non-default profile moves the threshold an audit warns at', () => 
   const floor13 = PROFILES['floor-13'];
   assert.deepEqual(smallText(drawn).below.map(b => b.floor), [12, 10]);
   assert.deepEqual(smallText(drawn, floor13).below.map(b => b.floor), [13, 10], 'the floor in the warning is the profile\'s');
-  // a board whose labels land at 12.4: fine under the default, under 13
+  // a board whose labels land at 12.1 under the page's fit margin: fine under the default, under 13
   const nearly = lettered(1440 * 13.5 / 12.4, 300, [13.5]);
-  assert.equal(smallText(nearly), null, 'at 12.4 the default has no complaint');
+  assert.equal(smallText(nearly), null, 'at 12.1 the default has no complaint');
   assert.deepEqual(smallText(nearly, floor13).below.map(b => b.of), ['labels'], 'and 13 does');
   assert.deepEqual(measuredWarnings({ small: smallText(nearly, floor13) }, null, floor13),
-    ['at 1440×900 this board fits at 92%, so its labels land at 12.4px, under 13; a chapter break is where the rest of it goes']);
+    ['at 1440×900 this board fits at 90%, so its labels land at 12.1px, under 13; a chapter break is where the rest of it goes']);
 });
 
 await test('the screen the audit assumes is the profile\'s, and the warning says which', () => {
   const small = PROFILES['small-screen'];
-  const wide = boxed(1440, 300);
-  assert.equal(smallText(wide), null, 'as wide as the default screen: shown at full size');
+  const fitWidth = DEFAULT_PROFILE.viewW - DEFAULT_PROFILE.fitMargin;
+  const wide = boxed(fitWidth, 300);
+  assert.equal(smallText(wide), null, 'as wide as the default screen\'s fit area: shown at full size');
   const s = smallText(wide, small);
-  assert.equal(s.fit, 1280 / 1440);
+  assert.equal(s.fit, (small.viewW - small.fitMargin) / fitWidth);
   assert.match(measuredWarnings({ small: s }, null, small)[0], /^at 1280×720 this board fits at 89%/);
-  // and the default's own sentence is the one it always was
+  // and the default's own sentence reflects the page's fit margins
   assert.deepEqual(measuredWarnings({ small: smallText(boxed(4114, 300)) }), [
-    'at 1440×900 this board fits at 35%, so its labels land at 4.7px, under 12, and its subs at 3.5px, under 10; ' +
+    'at 1440×900 this board fits at 34%, so its labels land at 4.6px, under 12, and its subs at 3.4px, under 10; ' +
     'a chapter break is where the rest of it goes',
   ]);
   // `audit` threads it to the measurement
@@ -164,15 +166,15 @@ await test('POST /op audits a board by the profile recorded on it', async () => 
   try {
     const ops = specToOps(spec(THREE_HOPS));
     const first = await post(s.U, { ops, audit: true });
-    assert.match(first.warnings.join('\n'), /at 1440×900 this board fits at \d+%, so its labels land at 11\.6px, under 12/);
+    assert.match(first.warnings.join('\n'), /at 1440×900 this board fits at 84%, so its labels land at 11\.3px, under 12/);
 
     // a profile that asks for less is not told
     const lax = await post(s.U, { ops: [{ op: 'profile', name: 'lax', values: { textFloor: 11 } }], audit: true });
     assert.equal(lax.ok, true);
-    assert.deepEqual(lax.warnings, [], 'floor 11: labels at 11.6 are over it, and nothing is said');
+    assert.deepEqual(lax.warnings, [], 'floor 11: labels at 11.3 are over it, and nothing is said');
     // and one that asks for more is told again, in its own numbers
     const strict = await post(s.U, { ops: [{ op: 'profile', name: 'floor-13' }], audit: true });
-    assert.match(strict.warnings.join('\n'), /labels land at 11\.6px, under 13/);
+    assert.match(strict.warnings.join('\n'), /labels land at 11\.3px, under 13/);
   } finally { await s.close(); }
 });
 
@@ -430,9 +432,12 @@ await test('compare frames the board under each profile, with the numbers that d
   const [d, f] = panels;
   assert.equal(d.name, 'default');
   assert.deepEqual(d.viewport, { w: 1440, h: 900 });
-  // The page's own fit leaves a 32px margin, which the audit's arithmetic does
-  // not model: its 11.6 is 1440 over the board's width, this is 1408 over it.
+  // The audit and compare now share the page's fit arithmetic (32px side
+  // margin, 86px with a flow strip), so both report 11.3 px at 84%.
   assert.ok(Math.abs(d.labelPx - 11.3) < 0.1, `labels land at ${d.labelPx}: 13.5 at the page's fit of 84%`);
+  const audited = audit(board, renderSVG(board, { margin: 18, active: board.active, hand: false }));
+  assert.equal(audited.small.fit, d.k, 'audit and compare compute the exact same fit scale');
+  assert.equal(audited.small.below[0].px.toFixed(1), d.labelPx.toFixed(1), 'audit and compare agree on label px');
   assert.equal(d.reads, false, 'under the floor of 12');
   assert.equal(d.inView, true);
   assert.equal(f.profile.textFloor, 13);
