@@ -1,15 +1,21 @@
-/* Reproduce and classify the seed-217 synthetic routing sample from #217.
-   Run `pnpm run build && node dist/tools/clearance-sample.js`. `--use` loads
-   an alternate built edges module; `--compare` additionally measures it on
-   the same boxes. Paths are relative to this built script, or absolute URLs.
-   This deliberately generates only forward, un-authored edges; it does not
-   estimate the frequency of authored, back-edge or waypoint routes. */
+/* Reproduce and classify routing clearance samples from #217.
+   Run `pnpm run build && node dist/tools/clearance-sample.js`.
+   By default this lays out random mixed-kind DAGs with the real assign/layout
+   pipeline; pass `--synthetic` for the legacy hand-placed seed-217 sample.
+   `--use` loads an alternate built edges module; `--compare` additionally
+   measures it on the same boards. Paths are relative to this built script, or
+   absolute URLs. This deliberately generates only forward, un-authored edges;
+   it does not estimate the frequency of authored, back-edge or waypoint routes. */
+import { assign, layout } from '../src/render/layout.js';
 import { planEdges } from '../src/render/edges.js';
 import { CLEARANCE, grazingArrows, buriedArrows, crossings } from '../src/render/audit.js';
 
+const KINDS = ['service', 'gateway', 'datastore', 'queue', 'cache', 'client', 'compute', 'field'];
+const synthetic = process.argv.includes('--synthetic');
+
 let seed = 217;
 const rand = n => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
-const sample = () => {
+const sampleSynthetic = () => {
   const boxes = {}, cols = [];
   for (let col = 0; col < 4; col++) {
     const ids = [], count = 1 + rand(3);
@@ -30,6 +36,20 @@ const sample = () => {
   }
   return { boxes, edges };
 };
+const sampleLayout = () => {
+  const n = 5 + rand(6);
+  const nodes = Array.from({ length: n }, (_, k) => ({ id: `n${k}`, label: `Node ${k}`, kind: KINDS[rand(KINDS.length)] }));
+  const edges = [];
+  const m = n + rand(n);
+  for (let i = 0; i < m; i++) {
+    const a = rand(n - 1), b = a + 1 + rand(n - 1 - a);
+    if (!edges.some(e => e.from === `n${a}` && e.to === `n${b}`)) edges.push({ from: `n${a}`, to: `n${b}` });
+  }
+  const placed = assign({ nodes, edges });
+  const { boxes } = layout({ nodes, edges }, placed);
+  return { boxes, edges };
+};
+const sample = synthetic ? sampleSynthetic : sampleLayout;
 
 const distance = (pts, b) => Math.min(...pts.slice(1).map((p, i) => {
   const q = pts[i];
