@@ -269,10 +269,17 @@ export const NODE_SUB_LH = 12;
 /* A node's label and sub as lines, and how far the block grows past the one
    title line and one sub line that every box is already tall enough for. The
    glyphs draw from these lines and layout sizes the box from the same ones, so
-   the two cannot disagree about how tall the text is. */
-export function nodeText(label?: string, sub?: string): { title: string[], sub: string[], extra: number } {
-  const title = label ? wrapText(label, NODE_TITLE_CHARS, NODE_TEXT_LINES) : [];
-  const subs = sub ? wrapText(sub, NODE_SUB_CHARS, NODE_TEXT_LINES) : [];
+   the two cannot disagree about how tall the text is. Narrow glyphs (such as a
+   vessel's bowl) pass their own character limits so lines wrap inside the
+   shape rather than spilling across its outline (#226). */
+export type TextMeasure = { titleChars?: number, subChars?: number };
+export function nodeText(
+  label?: string,
+  sub?: string,
+  { titleChars = NODE_TITLE_CHARS, subChars = NODE_SUB_CHARS }: TextMeasure = {},
+): { title: string[], sub: string[], extra: number } {
+  const title = label ? wrapText(label, titleChars, NODE_TEXT_LINES) : [];
+  const subs = sub ? wrapText(sub, subChars, NODE_TEXT_LINES) : [];
   const extra = Math.max(0, title.length - 1) * NODE_TITLE_LH + Math.max(0, subs.length - 1) * NODE_SUB_LH;
   return { title, sub: subs, extra };
 }

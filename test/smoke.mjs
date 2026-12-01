@@ -14,6 +14,8 @@ import { snapshotHTML } from '../src/board/snapshot.js';
 import { exportHTML } from '../src/board/export.js';
 
 import { KINDS } from '../src/render/glyphs.js';
+import { ACCENT, MUTED } from '../src/render/theme.js';
+import { contrastAudit, measureDrawing } from '../src/render/audit.js';
 import { scriptSteps, linesFor, lineStates, clickStep, clickNode, tagReport } from '../src/board/script.js';
 import { frame, fitView, unionBox, litKeys } from '../src/board/camera.js';
 import { boardMap, linkLabel } from '../src/board/map.js';
@@ -273,7 +275,7 @@ test('walking an arrow that carries three hops lights the pill of the step being
       || svg.match(/<g class="edge" data-edge="ch>corr"[\s\S]*?(?=<g class="edge"|<g class="node")/);
     assert.ok(group, 'the arrow is drawn');
     return [...group[0].matchAll(/<g class="tag">([\s\S]*?)<\/g>/g)].map(m => ({
-      lit: m[1].includes('fill="#ef6a4c"'),
+      lit: m[1].includes(`fill="${ACCENT}"`),
       words: [...m[1].matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(t => t[1]).join(' '),
     }));
   };
@@ -603,9 +605,24 @@ test('focusing a step lights one edge and dims the rest, but never a note', () =
     { op: 'focus', step: 0 },
   ]);
   const svg = renderSVG(b).svg;
-  assert.ok(svg.includes('#ef6a4c'), 'the lit path should use the accent');
+  assert.ok(svg.includes(ACCENT), 'the lit path should use the accent');
   const note = svg.slice(svg.indexOf('data-node="n"'));
   assert.ok(note.startsWith('data-node="n" opacity="1"'), 'a note must not dim');
+});
+
+test('every kind × body clears WCAG AA active and 3:1 dimmed (#208, #226)', () => {
+  const failures = contrastAudit();
+  assert.deepEqual(failures, [], `contrast failures: ${JSON.stringify(failures)}`);
+});
+
+test('vessel and blob wrap long subs and never paint MUTED on filled bodies (#226)', () => {
+  const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/boards/issue-226-sub-on-fill.json'), 'utf8'));
+  const { svg } = renderSVG(spec, { margin: 16 });
+  assert.ok(!svg.includes(`fill="${MUTED}"`), 'no sub uses MUTED grey on a filled body');
+  const drumSubs = measureDrawing(svg).nodeText.filter(t => t.id === 'drum' && t.sub);
+  assert.ok(drumSubs.length >= 2, `Chart Drum sub should wrap onto multiple lines inside the vessel bowl, got ${drumSubs.length}`);
+  assert.ok(svg.includes('class="node-body"'), 'dimmed nodes dim body separately from label');
+  assert.ok(svg.includes('class="node-label"'), 'dimmed nodes keep label in its own opacity group');
 });
 
 test('a snapshot is standalone: no scripts, no outside requests', () => {

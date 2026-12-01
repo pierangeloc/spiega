@@ -8,7 +8,7 @@
    on one exit point and bury each other's labels.
    ============================================================ */
 
-import { INK, MUTED, ACCENT, PANEL, PAPER } from './theme.js';
+import { INK, MUTED, ACCENT, PANEL, PAPER, EDGE_DIM } from './theme.js';
 import { roughLine, roughPoly, roughRect, roughEllipse, stroke, fill, text, arrowHead, hashSeed, lettering, tagLines, pillSize, PILL_SPACING } from './ink.js';
 import type { Pt } from './ink.js';
 import type { Edge } from '@spiega/core';
@@ -689,7 +689,7 @@ export function drawEdge(r: DrawnRoute, { step = null, state = 'idle', place = n
   const seed = hashSeed(r.key) % 100000;
   const lit = state === 'lit', dim = state === 'dim';
   const color = lit ? ACCENT : INK;
-  const opacity = dim ? 0.4 : 1;
+  const opacity = dim ? EDGE_DIM : 1;
   const async = e.async || e.style === 'async';
 
   const d = roughPoly(pts, { close: false, seed, amp: 0.9, step: 32 });

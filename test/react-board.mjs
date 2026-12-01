@@ -229,6 +229,15 @@ test('step controls, follow and fit expose the model transitions', () => {
   assert.equal(store.getSnapshot().board.active, 0);
   store.dispatch({ type: 'keyDown', key: 'Escape' });
   assert.equal(store.getSnapshot().board.active, null);
+  assert.ok(renderBoard(store).includes('id="legend-btn"'), 'legend toggle button is rendered');
+  assert.ok(!renderBoard(store).includes('id="legend"'), 'legend starts closed');
+  store.dispatch({ type: 'toggleLegend' });
+  const openHtml = renderBoard(store);
+  assert.ok(openHtml.includes('id="legend"'), 'legend opens on toggle');
+  const firstKind = store.getSnapshot().board.nodes[0]?.kind || 'service';
+  assert.ok(openHtml.includes(`<span>${firstKind}</span>`), 'legend lists kinds present on the board');
+  store.dispatch({ type: 'toggleLegend' });
+  assert.ok(!renderBoard(store).includes('id="legend"'), 'legend closes on second toggle');
 });
 
 test('follow preference survives reload and chapter navigation updates the address', () => {

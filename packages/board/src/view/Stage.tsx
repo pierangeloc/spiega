@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { litKeys } from '../../../../src/board/camera.js';
 import { animateIn, seedOf } from '../../../../src/board/draw-on.js';
+import { bodyOf } from '../../../../src/render/theme.js';
 
 import { currentSurface, readingWarning, unsavedWarning, type Model } from '../app/model.js';
 import type { Msg } from '../app/msg.js';
@@ -111,12 +112,25 @@ export function Stage({ model, dispatch }: {
 
   const unsaved = unsavedWarning(model);
   const reading = readingWarning(model);
+  const surface = currentSurface(model);
+  const legendKinds = useMemo(() => {
+    if (!surface) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const n of surface.nodes) {
+      const k = n.kind || 'service';
+      if (!seen.has(k)) { seen.add(k); out.push(k); }
+    }
+    return out;
+  }, [surface]);
+  const hasEdges = (surface?.edges.length ?? 0) > 0;
+  const hasAsync = (surface?.edges.some(e => e.async) ?? false);
 
   return (
     <div className="stage" id="stage" ref={stage}
       onPointerDown={e => {
         const target = e.target as Element;
-        if (target.closest('.steps, .blank code, .warnings, .caption, .tools')) return;
+        if (target.closest('.steps, .blank code, .warnings, .caption, .tools, .legend')) return;
         drag.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, node: target.closest<SVGGElement>('g[data-node]')?.dataset.node ?? null };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -175,6 +189,45 @@ export function Stage({ model, dispatch }: {
       <div className="tools" id="tools">
         <button className="btn tool" id="fit" title="fit the whole board in view (f)" aria-label="fit the whole board in view" onClick={() => dispatch({ type: 'fit', smooth: true })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg></button>
         <button className={`btn tool${model.camera.following ? ' on' : ''}`} id="follow" title="keep the lit boxes in view while walking the flow" aria-label="follow the flow" aria-pressed={model.camera.following} onClick={() => dispatch({ type: 'toggleFollow' })}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15"/></svg></button>
+        {legendKinds.length > 0 ? (
+          <div className="menu" id="legend-wrap">
+            <button
+              className={`btn tool${model.legendOpen ? ' on' : ''}`}
+              id="legend-btn"
+              title="show board legend"
+              aria-label="board legend"
+              aria-pressed={model.legendOpen}
+              aria-expanded={model.legendOpen}
+              onClick={() => dispatch({ type: 'toggleLegend' })}
+            ><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.2" cy="4" r="1.4"/><path d="M6.8 4h6.8"/><circle cx="3.2" cy="8" r="1.4"/><path d="M6.8 8h6.8"/><circle cx="3.2" cy="12" r="1.4"/><path d="M6.8 12h6.8"/></svg></button>
+            {model.legendOpen ? (
+              <div className="legend" id="legend" role="region" aria-label="board legend">
+                <div className="k">legend</div>
+                <ul>
+                  {legendKinds.map(kind => {
+                    const m = bodyOf(undefined, kind);
+                    return (
+                      <li key={kind}>
+                        <span
+                          className={`sw${kind === 'external' ? ' dash' : ''}`}
+                          style={{ background: m.l, borderColor: kind === 'external' ? m.d : undefined }}
+                        />
+                        <span>{kind}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {hasEdges || hasSteps ? (
+                  <ul className="sep">
+                    {hasEdges ? <li><span className="ln" /><span>sync call</span></li> : null}
+                    {hasAsync ? <li><span className="ln async" /><span>async / event</span></li> : null}
+                    {hasSteps ? <li><span className="ln lit" /><span>active step</span></li> : null}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {/* One icon, two scopes. An icon can say "export" and cannot say
             "export which", so the choice is a sheet rather than a second glyph
             nobody can tell apart from the first. A file is already an export. */}

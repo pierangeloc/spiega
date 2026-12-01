@@ -17,7 +17,7 @@
    ============================================================ */
 
 import { roughLine, stroke, fill, text, waver, smooth, wrapText } from './ink.js';
-import { INK, ACCENT, MUTED } from './theme.js';
+import { INK, ACCENT, MUTED, EDGE_DIM } from './theme.js';
 import { wireCuts, toLine } from './geom.js';
 import type { Rect } from './geom.js';
 import type { Pt } from './ink.js';
@@ -235,7 +235,7 @@ export function drawCallout(p: Placed, { state = 'idle' }: { state?: string } = 
 
   const lead = waver(leaderPts(p), { seed, amp: 1.1, step: 9 });
 
-  const dim = state === 'dim' ? 0.45 : 1;
+  const dim = state === 'dim' ? EDGE_DIM : 1;
   const top = cy - h / 2 + 11;
 
   return `<g data-callout="${p.c.id}" opacity="${dim}">` +
