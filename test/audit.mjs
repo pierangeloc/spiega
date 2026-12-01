@@ -27,6 +27,8 @@ const { renderSVG } = await import('../src/render/render.js');
 const { specToOps } = await import('../src/spec.js');
 const { audit, report, measuredWarnings, measuredOf, grazingArrows, smallText, CROSSINGS_FLOOR, CLEARANCE, TEXT_FLOOR, SUB_FLOOR } =
   await import('../src/render/audit.js');
+const { fitView } = await import('../src/board/camera.js');
+const { DEFAULT_PROFILE } = await import('../src/render/reading.js');
 
 let n = 0;
 const test = async (name, fn) => {
@@ -168,7 +170,7 @@ await test('the corrected reported board still warns about its fit', async () =>
   const found = auditOf(board('test/boards/issue-113-three-hops-one-pair.json'));
   assert.deepEqual(found.grazed, []);
   assert.deepEqual(measuredWarnings(found), [
-    'at 1440×900 this board fits at 86%, so its labels land at 11.6px, under 12; ' +
+    'at 1440×900 this board fits at 84%, so its labels land at 11.3px, under 12; ' +
     'a chapter break is where the rest of it goes',
   ]);
 });
@@ -205,25 +207,41 @@ const lettered = (width, height, ...texts) => ({
 const boxed = (width, height) => lettered(width, height, [13.5], [10, MUTED]);
 
 await test('text is measured on the reference screen, each kind against its own floor', async () => {
-  assert.deepEqual(smallText(boxed(2880, 300)), { fit: 0.5, below: [
+  const fitW = DEFAULT_PROFILE.viewW - DEFAULT_PROFILE.fitMargin;
+  const fitH = DEFAULT_PROFILE.viewH - DEFAULT_PROFILE.fitMargin;
+  const fitHFlow = DEFAULT_PROFILE.viewH - DEFAULT_PROFILE.fitStepsMargin;
+  assert.deepEqual(smallText(boxed(fitW * 2, 300)), { fit: 0.5, below: [
     { of: 'labels', px: 6.75, floor: TEXT_FLOOR }, { of: 'subs', px: 5, floor: SUB_FLOOR },
-  ] }, 'half as wide as the screen fits at half');
-  assert.deepEqual(smallText(boxed(600, 1800)).fit, 0.5, 'and so does twice as tall');
+  ] }, 'twice as wide as the fit area fits at half');
+  assert.deepEqual(smallText(boxed(600, fitH * 2)).fit, 0.5, 'and so does twice as tall');
+  assert.deepEqual(smallText(boxed(600, fitHFlow * 2), DEFAULT_PROFILE, true).fit, 0.5,
+    'a board with a flow gets the steps-bar margin');
   assert.equal(smallText(boxed(400, 300)), null, 'a board shown at full size is never shrunk, whatever its sizes');
   assert.equal(smallText(lettered(400, 300, [9.5], [8, MUTED])), null, 'not even one lettered under both floors');
+
+  // Audit and fitView use the exact same fit arithmetic, with and without a flow.
+  for (const [w, h, hasFlow] of [[1675, 400, true], [2880, 300, false], [600, 1200, true], [600, 1200, false]]) {
+    const view = fitView({ w, h }, { w: DEFAULT_PROFILE.viewW, h: DEFAULT_PROFILE.viewH }, hasFlow, DEFAULT_PROFILE);
+    assert.equal(smallText(boxed(w, h), DEFAULT_PROFILE, hasFlow).fit, view.k,
+      `smallText and fitView agree for ${w}x${h} (hasFlow=${hasFlow})`);
+  }
+  const tallFlow = audit({ nodes: [], flow: [{ edge: 'a>b', step: 'one' }] }, boxed(600, 1000));
+  assert.equal(tallFlow.small.fit,
+    fitView({ w: 600, h: 1000 }, { w: DEFAULT_PROFILE.viewW, h: DEFAULT_PROFILE.viewH }, true, DEFAULT_PROFILE).k,
+    'audit passes hasFlow from the spec to smallText');
 });
 
 /* The board the old check got wrong both ways: a label that clears its floor
    by a hair kept it quiet about subs no one could read. */
 await test('a board whose labels clear the floor is still told its subs do not', async () => {
-  const width = 1440 * 13.5 / TEXT_FLOOR;
+  const width = (DEFAULT_PROFILE.viewW - DEFAULT_PROFILE.fitMargin) * 13.5 / TEXT_FLOOR;
   assert.deepEqual(smallText(boxed(width, 300)).below.map(b => b.of), ['subs'],
     'a label landing exactly on its floor is not under it; the sub under it is');
   assert.deepEqual(measuredWarnings({ small: smallText(boxed(width, 300)) }), [
     'at 1440×900 this board fits at 89%, so its subs land at 8.9px, under 10; a chapter break is where the rest of it goes',
   ]);
   assert.deepEqual(measuredWarnings({ small: smallText(boxed(4114, 300)) }), [
-    'at 1440×900 this board fits at 35%, so its labels land at 4.7px, under 12, and its subs at 3.5px, under 10; ' +
+    'at 1440×900 this board fits at 34%, so its labels land at 4.6px, under 12, and its subs at 3.4px, under 10; ' +
     'a chapter break is where the rest of it goes',
   ]);
 });
@@ -233,21 +251,21 @@ await test('a board whose labels clear the floor is still told its subs do not',
    would speak for the whole board. */
 await test('a kind of lettering is measured at the size most of it is set in', async () => {
   const formula = lettered(1800, 300, [17], [13.5], [13.5], [13.5]);
-  assert.deepEqual(smallText(formula).below, [{ of: 'labels', px: 10.8, floor: TEXT_FLOOR }]);
+  assert.deepEqual(smallText(formula).below, [{ of: 'labels', px: 10.56, floor: TEXT_FLOOR }]);
   const blob = lettered(1500, 300, [9.5], [13.5], [13.5], [13.5]);
-  assert.equal(smallText(blob), null, '13.5 at 96% is 13px, whatever the one blob does');
+  assert.equal(smallText(blob), null, '13.5 at 94% is 12.7px, whatever the one blob does');
 });
 
 await test('a wide board says how small its lettering lands, and a board that fits says nothing', async () => {
-  /* #215 widened this board's pills, knocking its fit down a point. */
+  /* #215 widened this board's pills, and #207 aligned audit with fitView's 32px margin. */
   assert.deepEqual(measuredWarnings(auditOf(board('test/boards/issue-119-source-columns.json'))), [
-    'at 1440×900 this board fits at 52%, so its labels land at 7.0px, under 12, and its subs at 5.2px, under 10; ' +
+    'at 1440×900 this board fits at 51%, so its labels land at 6.8px, under 12, and its subs at 5.1px, under 10; ' +
     'a chapter break is where the rest of it goes',
   ]);
   // the showcase board whose labels nearly clear: what is wrong with it is its subs
-  /* #215 widened this board's pills too, shrinking labels and subs by the same factor. */
+  /* #215 widened this board's pills too, and #207 aligned audit with fitView's margin. */
   assert.deepEqual(auditOf(board('examples/order-flow.json')).small.below.map(b => `${b.of} ${b.px.toFixed(1)}`),
-    ['labels 11.2', 'subs 8.3']);
+    ['labels 11.0', 'subs 8.1']);
   assert.equal(auditOf(board('examples/kalman.json')).small, null);
 });
 
@@ -256,12 +274,12 @@ await test('a wide board says how small its lettering lands, and a board that fi
    skip. So each is said against what the last audit found. */
 await test('a measured warning is said when it becomes true, not on every batch after', async () => {
   const wide = measuredOf({ small: smallText(boxed(4114, 300)) });
-  const subsOnly = measuredOf({ small: smallText(boxed(1620, 300)) });
+  const subsOnly = measuredOf({ small: smallText(boxed(1584, 300)) });
   assert.deepEqual(wide, { small: ['labels', 'subs'], grazed: [] });
   assert.deepEqual(measuredWarnings({ small: smallText(boxed(4114, 300)) }, wide), [], 'still under: not said again');
   assert.equal(measuredWarnings({ small: smallText(boxed(4114, 300)) }, subsOnly).length, 1,
     'labels crossing under where only the subs were is a crossing');
-  assert.deepEqual(measuredWarnings({ small: smallText(boxed(1620, 300)) }, wide), [],
+  assert.deepEqual(measuredWarnings({ small: smallText(boxed(1584, 300)) }, wide), [],
     'labels coming back over, subs still under, is nothing new');
   const g = { edge: 'a>b', box: 'c', gap: 2, side: 'above' }, h = { edge: 'a>d', box: 'c', gap: 3, side: 'below' };
   assert.deepEqual(measuredWarnings({ grazed: [g, h] }, measuredOf({ grazed: [g] })), [
@@ -398,7 +416,7 @@ await test('a graze and a board too wide to read arrive as warnings on the reply
   try {
     const graze = await post(s.U, { ops: specToOps(grazeSpec()), audit: true });
     assert.deepEqual(graze.warnings, [
-      'at 1440×900 this board fits at 86%, so its labels land at 11.6px, under 12; ' +
+      'at 1440×900 this board fits at 84%, so its labels land at 11.3px, under 12; ' +
       'a chapter break is where the rest of it goes',
       '1 arrow passes close enough to a box that is not an end of it to read as touching it, most of all when lit: ' +
       'ch>db, 9.6 units above corr',
@@ -409,8 +427,8 @@ await test('a graze and a board too wide to read arrive as warnings on the reply
 
     const wide = await post(s.U, { ops: [{ op: 'clear' }, ...specToOps(board('test/boards/issue-119-source-columns.json'))],
       audit: true });
-    assert.deepEqual(wide.warnings, ['at 1440×900 this board fits at 52%, so its labels land at 7.0px, under 12, ' +
-      'and its subs at 5.2px, under 10; a chapter break is where the rest of it goes']);
+    assert.deepEqual(wide.warnings, ['at 1440×900 this board fits at 51%, so its labels land at 6.8px, under 12, ' +
+      'and its subs at 5.1px, under 10; a chapter break is where the rest of it goes']);
     assert.equal(wide.audit.measured, undefined, 'what is kept for the next audit is not handed back');
 
     // not asked for, not rendered, not said

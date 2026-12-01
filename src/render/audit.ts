@@ -40,7 +40,7 @@
    ============================================================ */
 
 import type { Pt } from './ink.js';
-import { DEFAULT_PROFILE, type ReadingProfile } from './reading.js';
+import { DEFAULT_PROFILE, fitScale, type ReadingProfile } from './reading.js';
 import { MUTED } from './theme.js';
 
 type Rect = { x: number, y: number, w: number, h: number };
@@ -355,19 +355,20 @@ export function grazingArrows({ boxes, planned }: { boxes: Record<string, Rect>,
 }
 
 /* How large each kind of the board's lettering lands on the reference screen,
-   for the kinds that land under their floor. The page fits the whole board
-   into its pane and never zooms in to do it, so the scale is capped at 1 — and
-   a board shown at full size is not one the fit shrank, whatever sizes it was
-   lettered in, so it is not one a chapter break would help.
+   for the kinds that land under their floor. Uses the page's own fit arithmetic
+   (`fitScale` in reading.ts — margins and steps bar included) so the audit and
+   what the reader sees cannot disagree (#207). A board shown at full size or
+   larger (`fit >= 1`) is not one the fit shrank, whatever sizes it was lettered
+   in, so it is not one a chapter break would help.
 
    A kind is measured at the size most of its lines are set in, not at its
    largest or its smallest. The largest is what let one formula hold a board
    over the floor while every label on it sat under; the smallest would make
    one blob that shrank its own long word speak for a board of boxes. */
-export function smallText(r: Drawn, profile: ReadingProfile = DEFAULT_PROFILE): Small | null {
+export function smallText(r: Drawn, profile: ReadingProfile = DEFAULT_PROFILE, hasFlow = false): Small | null {
   if (!(r.width > 0) || !(r.height > 0)) return null;
-  const fit = Math.min(1, profile.viewW / r.width, profile.viewH / r.height);
-  if (fit >= 1) return null;
+  const fit = fitScale({ w: r.width, h: r.height }, { w: profile.viewW, h: profile.viewH }, hasFlow, profile);
+  if (fit === null || fit >= 1) return null;
   const usual = usualSizes(r.svg);
   const below: Small['below'] = [];
   for (const [of, floor] of [['labels', profile.textFloor], ['subs', profile.subFloor]] as const) {
@@ -424,15 +425,16 @@ export function crossings(planned: Route[]): number {
 }
 
 /* The whole measurement, over a board the renderer has just drawn. */
-export function audit(spec: { nodes?: { id: string, kind?: string }[] }, r: Drawn, profile: ReadingProfile = DEFAULT_PROFILE) {
+export function audit(spec: { nodes?: { id: string, kind?: string }[], flow?: unknown[] }, r: Drawn, profile: ReadingProfile = DEFAULT_PROFILE) {
   const { text, astray } = overprints(spec, r);
+  const hasFlow = (spec.flow?.length ?? 0) > 0;
   return {
     over: text,
     astray,
     buried: buriedArrows(r),
     crossings: crossings(r.planned),
     grazed: grazingArrows(r),
-    small: smallText(r, profile),
+    small: smallText(r, profile, hasFlow),
   };
 }
 

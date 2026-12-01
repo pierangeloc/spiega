@@ -15,11 +15,12 @@ import { exportHTML } from '../src/board/export.js';
 
 import { KINDS } from '../src/render/glyphs.js';
 import { scriptSteps, linesFor, lineStates, clickStep, clickNode, tagReport } from '../src/board/script.js';
-import { frame, unionBox, litKeys } from '../src/board/camera.js';
+import { frame, fitView, unionBox, litKeys } from '../src/board/camera.js';
 import { boardMap, linkLabel } from '../src/board/map.js';
 import { linkInk } from '../src/board/map-links.js';
 import { registeredAs } from '../src/doctor.js';
-import { lettering, wrapText, NOTE_LINES, pillSize } from '../src/render/ink.js';
+import { lettering, wrapText, NOTE_LINES, NODE_TITLE_SIZE, pillSize } from '../src/render/ink.js';
+import { DEFAULT_PROFILE } from '../src/render/reading.js';
 import { specToOps } from '../src/spec.js';
 import { upsertBlock, removeBlock, START, END, BLOCK } from '../src/agents-block.js';
 
@@ -5233,6 +5234,87 @@ test('the camera refuses to frame anything in a pane with no room', () => {
     view: { x: 0, y: 0, k: 1 }, visible: { x0: 0, y0: 0, x1: 20, y1: 10 } }), null);
   assert.equal(frame({ subject: null, canvas: { w: 4000, h: 2000 },
     view: { x: 0, y: 0, k: 1 }, visible: VIS }), null, 'and nothing lit is not an error');
+});
+
+test('Follow zooms in to the reading-profile target when a wide board is fitted too small', () => {
+  // Whole board fits at 0.84 (labels ~11.3 px, under the 12 px floor and 13 px target).
+  // Lighting a step must zoom in so lit box labels land at textTarget (13 px),
+  // even though the whole board was already on screen.
+  const canvas = { w: 1679, h: 400 };
+  const visible = { x0: 0, y0: 0, x1: 1440, y1: 846 };
+  const fitted = fitView(canvas, { w: 1440, h: 900 }, true);
+  assert.ok(fitted.k * NODE_TITLE_SIZE < DEFAULT_PROFILE.textFloor, 'the whole-board fit starts under floor');
+
+  const next = frame({
+    subject: { x: 500, y: 100, w: 460, h: 120 },
+    canvas, view: fitted, visible,
+  });
+  assert.ok(next, 'Follow zooms in even though the whole board was on screen');
+  assert.ok(Math.abs(next.k * NODE_TITLE_SIZE - DEFAULT_PROFILE.textTarget) < 1e-6,
+    `lit labels land at target (${DEFAULT_PROFILE.textTarget}px), got ${(next.k * NODE_TITLE_SIZE).toFixed(2)}px`);
+
+  // Respects a custom textTarget from the reading profile.
+  const taller = frame({
+    subject: { x: 500, y: 100, w: 460, h: 120 },
+    canvas, view: fitted, visible,
+    policy: { ...DEFAULT_PROFILE, textTarget: 15 },
+  });
+  assert.ok(Math.abs(taller.k * NODE_TITLE_SIZE - 15) < 1e-6, 'Follow uses the profile\'s textTarget');
+});
+
+test('Follow caps zoom at what fits with pad, and never drops below floor unless floor cannot fit', () => {
+  const canvas = { w: 2000, h: 400 };
+  const visible = { x0: 0, y0: 0, x1: 960, y1: 600 };
+  const fitted = fitView(canvas, { w: 960, h: 654 }, true);
+
+  // Subject too wide for 13 px target (980 * 13/13.5 = 944 > 900 available),
+  // but fits at 900 / 980 = 0.9184 -> labels at 12.4 px (between 12 floor and 13 target).
+  const capped = frame({
+    subject: { x: 300, y: 100, w: 980, h: 100 },
+    canvas, view: fitted, visible,
+  });
+  assert.ok(capped);
+  assert.ok(Math.abs(capped.k - (960 - 60) / 980) < 1e-6, 'capped at what fits with pad');
+  assert.ok(capped.k * NODE_TITLE_SIZE >= DEFAULT_PROFILE.textFloor, 'stays at or above floor');
+  assert.ok(capped.k * NODE_TITLE_SIZE < DEFAULT_PROFILE.textTarget, 'capped below target when target will not fit');
+
+  // Subject too wide even for the 12 px floor (1200 * 12/13.5 = 1067 > 900):
+  // shown as large as fits.
+  const underFloor = frame({
+    subject: { x: 300, y: 100, w: 1200, h: 100 },
+    canvas, view: fitted, visible,
+  });
+  assert.ok(underFloor);
+  assert.ok(Math.abs(underFloor.k - (960 - 60) / 1200) < 1e-6, 'when floor cannot fit, shows as large as fits');
+  assert.ok(underFloor.k * NODE_TITLE_SIZE < DEFAULT_PROFILE.textFloor);
+
+  // Profile with textTarget below textFloor still aims for at least textFloor when it fits.
+  const floored = frame({
+    subject: { x: 300, y: 100, w: 300, h: 100 },
+    canvas, view: fitted, visible,
+    policy: { ...DEFAULT_PROFILE, textTarget: 10, textFloor: 12 },
+  });
+  assert.ok(floored);
+  assert.ok(Math.abs(floored.k * NODE_TITLE_SIZE - 12) < 1e-6, 'never below floor when floor fits');
+});
+
+test('Follow holds still when the lit subject is already in view at or above target with spare room', () => {
+  const canvas = { w: 2000, h: 400 };
+  const visible = { x0: 0, y0: 0, x1: 1440, y1: 846 };
+  const targetK = DEFAULT_PROFILE.textTarget / NODE_TITLE_SIZE;
+  const atTarget = { x: 0, y: 200, k: targetK };
+
+  // Consecutive step in the same neighbourhood at targetK: do not re-centre.
+  assert.equal(frame({
+    subject: { x: 300, y: 60, w: 400, h: 100 },
+    canvas, view: atTarget, visible,
+  }), null, 'already in view at target with spare room: hold still');
+
+  // Even a box clamped against the canvas edge holds still once framed.
+  const edge = { x: 18, y: 60, w: 160, h: 70 };
+  const first = frame({ subject: edge, canvas, view: { x: 0, y: 0, k: 0.5 }, visible });
+  assert.ok(first);
+  assert.equal(frame({ subject: edge, canvas, view: first, visible }), null, 'idempotent once framed at edge');
 });
 
 

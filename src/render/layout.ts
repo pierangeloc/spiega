@@ -110,7 +110,7 @@ const BOUNDARY_PAD = 26;
 const TAB_RISE = 11;
 const WALL_AIR = 16;
 
-import { wrapText, NOTE_LINES, nodeText, tagLines, pillSize } from './ink.js';
+import { wrapText, NOTE_LINES, nodeText, NODE_TITLE_SIZE, tagLines, pillSize } from './ink.js';
 import { measureMath } from './math.js';
 import { inkAt, inkSpan } from './glyphs.js';
 
@@ -144,7 +144,7 @@ const SIZES: Record<string, (n: LayoutNode, tw: number) => Size> = {
   },
 };
 
-const textWidth = (s?: string, size = 13.5): number => String(s || '').length * size * 0.66;
+const textWidth = (s?: string, size = NODE_TITLE_SIZE): number => String(s || '').length * size * 0.66;
 
 /* These three set their own text, so the wrap that keeps a box the width of the
    thing it names does not apply to them. */

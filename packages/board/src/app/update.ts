@@ -55,28 +55,32 @@ function withFit(model: Model, smooth: boolean): Model {
   if (!nextView) {
     return {
       ...model,
-      camera: { ...model.camera, userMoved: false, smooth },
+      camera: { ...model.camera, owner: 'fit', smooth },
     };
   }
   return {
     ...model,
-    camera: { ...model.camera, view: nextView, userMoved: false, smooth },
+    camera: { ...model.camera, view: nextView, owner: 'fit', smooth },
   };
 }
 
 /**
  * Bring the active step's lit boxes into view when `following` is enabled,
- * using `camera.frame`. Returns the model unchanged if the whole board or the
- * subject is already comfortably visible.
+ * using `camera.frame`. Claims ownership for `'follow'` even when the subject
+ * is already in view at or above target, so new ops arriving mid-step never
+ * refit over it; waits when stage or layout have not been measured yet so the
+ * initial measurement can fit and then frame.
  */
-function withFrameStep(model: Model): Model {
+function withFrameStep(model: Model, smooth = true): Model {
   if (!model.camera.following || model.replay.active || model.mapOpen) return model;
   const surface = currentSurface(model);
   if (!surface || surface.active == null) return model;
   const step = surface.flow[surface.active];
   if (!step) return model;
+  const subject = unionBox(model.camera.boxes, litKeys(step));
+  if (!subject || model.camera.stage.w <= 0 || model.camera.stage.h <= 0) return model;
   const nextView = frame({
-    subject: unionBox(model.camera.boxes, litKeys(step)),
+    subject,
     canvas: {
       w: Math.max(1, model.camera.canvas.w),
       h: Math.max(1, model.camera.canvas.h),
@@ -86,16 +90,38 @@ function withFrameStep(model: Model): Model {
     offset: model.camera.offset,
     policy: readingOf(model).profile,
   });
-  if (!nextView) return model;
+  if (!nextView) {
+    return {
+      ...model,
+      camera: { ...model.camera, owner: 'follow' },
+    };
+  }
   return {
     ...model,
     camera: {
       ...model.camera,
       view: nextView,
-      userMoved: true,
-      smooth: true,
+      owner: 'follow',
+      smooth,
     },
   };
+}
+
+/**
+ * Hand camera ownership on a step change (#207): back to Follow (if Follow is
+ * on, fitting the overview when the step is cleared), or back to fit without
+ * moving the camera (if Follow is off).
+ */
+function onStepChange(model: Model, smooth = true): Model {
+  if (model.replay.active || model.mapOpen) return model;
+  const active = currentSurface(model)?.active ?? null;
+  if (!model.camera.following) {
+    return model.camera.owner === 'fit'
+      ? model
+      : { ...model, camera: { ...model.camera, owner: 'fit' } };
+  }
+  if (active == null) return withFit(model, smooth);
+  return withFrameStep(model, smooth);
 }
 
 /** Refresh `playback.tape` from the current model, preserving position where possible. */
@@ -143,16 +169,17 @@ function stopPlaybackCmds(model: Model): { model: Model, cmds: Cmd[] } {
 
 function focusStep(model: Model, step: number | null): UpdateResult {
   if (model.replay.active || !model.board) return noCmds(model);
+  const prevActive = currentSurface(model)?.active ?? null;
   if (model.viewing === null) {
     if (model.exported) {
       const nextBoard = { ...model.board, active: step };
-      const updated = withFrameStep({ ...model, board: nextBoard });
-      return noCmds(updated);
+      const next: Model = { ...model, board: nextBoard };
+      return noCmds(step !== prevActive ? onStepChange(next) : next);
     }
     return [model, [{ type: 'postOps', ops: [{ op: 'focus', step }] }]];
   }
-  const updated = withFrameStep({ ...model, chapterStep: step });
-  return noCmds(updated);
+  const next: Model = { ...model, chapterStep: step };
+  return noCmds(step !== prevActive ? onStepChange(next) : next);
 }
 
 function manualFocus(model: Model, step: number | null): UpdateResult {
@@ -295,7 +322,7 @@ function startReplay(model: Model): UpdateResult {
     mapOpen: false,
     changed: [],
     caption: null,
-    camera: { ...stopped.model.camera, userMoved: false },
+    camera: { ...stopped.model.camera, owner: 'fit' },
     replay: {
       active: true,
       board: emptyBoard(),
@@ -456,15 +483,16 @@ function transition(model: Model, msg: Msg): UpdateResult {
         }
         nextModel = {
           ...nextModel,
-          camera: { ...nextModel.camera, userMoved: false },
+          camera: { ...nextModel.camera, owner: 'fit' },
         };
       }
 
-      if (!nextModel.camera.userMoved && !nextModel.mapOpen) {
+      const active = currentSurface(nextModel)?.active ?? null;
+      if (!nextModel.mapOpen && nextModel.camera.owner === 'fit' && (first || active == null)) {
         nextModel = withFit(nextModel, !first);
       }
       if (!nextModel.mapOpen && nextModel.viewing === null && nextBoard.active !== prevActive) {
-        nextModel = withFrameStep(nextModel);
+        nextModel = onStepChange(nextModel, !first);
       }
 
       return withLoadedTape(nextModel);
@@ -561,7 +589,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
         ...model,
         camera: {
           ...model.camera,
-          userMoved: true,
+          owner: 'reader',
           smooth: false,
           view: {
             ...model.camera.view,
@@ -581,7 +609,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
         ...model,
         camera: {
           ...model.camera,
-          userMoved: true,
+          owner: 'reader',
           smooth: msg.smooth ?? false,
           view: {
             k,
@@ -593,6 +621,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
     }
 
     case 'stageResized': {
+      const wasUnmeasured = model.camera.stage.w === 0 || model.camera.stage.h === 0;
       const updated: Model = {
         ...model,
         camera: {
@@ -601,10 +630,16 @@ function transition(model: Model, msg: Msg): UpdateResult {
           stepsBarHeight: msg.stepsBarHeight ?? model.camera.stepsBarHeight,
         },
       };
-      return noCmds(!updated.camera.userMoved && !updated.replay.active ? withFit(updated, false) : updated);
+      if (updated.replay.active || updated.camera.owner !== 'fit') return noCmds(updated);
+      const active = currentSurface(updated)?.active ?? null;
+      if (active == null) return noCmds(withFit(updated, false));
+      if (!wasUnmeasured) return noCmds(updated);
+      const fitted = withFit(updated, false);
+      return noCmds(updated.camera.following ? withFrameStep(fitted, false) : fitted);
     }
 
     case 'layoutMeasured': {
+      const wasUnmeasured = model.camera.canvas.w === 0 || model.camera.canvas.h === 0;
       const updated: Model = {
         ...model,
         camera: {
@@ -614,7 +649,12 @@ function transition(model: Model, msg: Msg): UpdateResult {
           offset: msg.offset,
         },
       };
-      return noCmds(!updated.camera.userMoved && !updated.replay.active ? withFit(updated, false) : updated);
+      if (updated.replay.active || updated.camera.owner !== 'fit') return noCmds(updated);
+      const active = currentSurface(updated)?.active ?? null;
+      if (active == null) return noCmds(withFit(updated, false));
+      if (!wasUnmeasured) return noCmds(updated);
+      const fitted = withFit(updated, false);
+      return noCmds(updated.camera.following ? withFrameStep(fitted, false) : fitted);
     }
 
     case 'narrateToggle': {
@@ -789,7 +829,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
 
     case 'toggleRail': {
       const toggled: Model = { ...model, railOpen: !model.railOpen };
-      return noCmds(!toggled.camera.userMoved ? withFit(toggled, true) : toggled);
+      return noCmds(toggled.camera.owner === 'fit' && currentSurface(toggled)?.active == null ? withFit(toggled, true) : toggled);
     }
 
     case 'toggleExportMenu':

@@ -30,6 +30,8 @@ import {
   update,
 } from '../packages/board/src/index.js';
 import { applyOps, emptyBoard } from '../src/board/state.js';
+import { NODE_TITLE_SIZE } from '../src/render/ink.js';
+import { DEFAULT_PROFILE } from '../src/render/reading.js';
 import { narrationRunner } from '../packages/board/src/app/narration.js';
 
 let n = 0;
@@ -237,12 +239,13 @@ await test('follow/fit camera framing uses camera.frame and respects user pan/zo
   // Zoom in to k=1 at the left edge so the whole board does NOT fit and db is off screen
   store.dispatch({ type: 'zoom', factor: 4, origin: { x: 0, y: 0 } });
   const beforePan = store.getSnapshot().camera.view;
-  assert.equal(store.getSnapshot().camera.userMoved, true);
+  assert.equal(store.getSnapshot().camera.owner, 'reader');
 
   // Focus step 1 (api>db) with following=true -> camera pans right to frame api+db
   store.dispatch({ type: 'focusStep', step: 1 });
   const framed = store.getSnapshot().camera.view;
   assert.notEqual(framed.x, beforePan.x, 'camera moved to bring off-screen lit boxes into view');
+  assert.equal(store.getSnapshot().camera.owner, 'follow', 'Follow owns a view Follow set, distinct from reader');
 
   // Toggle follow off -> persists preference, stepping no longer moves camera
   store.clearCmds();
@@ -255,17 +258,126 @@ await test('follow/fit camera framing uses camera.frame and respects user pan/zo
   store.dispatch({ type: 'focusStep', step: 0 });
   assert.deepEqual(store.getSnapshot().camera.view, afterManualPan,
     'camera stays put when following is off');
+  assert.equal(store.getSnapshot().camera.owner, 'fit', 'step change with Follow off hands ownership to fit without moving');
+
+  // Stepping again stays off: toggleFollow is the only permanent off
+  store.dispatch({ type: 'stepNext' });
+  assert.deepEqual(store.getSnapshot().camera.view, afterManualPan,
+    'subsequent step changes still do not move camera while Follow is off');
+  assert.equal(store.getSnapshot().camera.following, false);
 
   // Toggle follow back on -> immediately frames the active step
   store.dispatch({ type: 'toggleFollow' });
   assert.equal(store.getSnapshot().camera.following, true);
   assert.notDeepEqual(store.getSnapshot().camera.view, afterManualPan,
     'turning follow on immediately frames the currently active step');
+  assert.equal(store.getSnapshot().camera.owner, 'follow');
 
-  // Fit resets userMoved and computes fit scale
+  // Fit resets owner to 'fit' and computes fit scale
   store.dispatch({ type: 'keyDown', key: '0' });
-  assert.equal(store.getSnapshot().camera.userMoved, false);
+  assert.equal(store.getSnapshot().camera.owner, 'fit');
   assert.ok(store.getSnapshot().camera.view.k < 0.5, 'wide canvas scaled down to fit stage');
+});
+
+await test('Follow zooms to target, reader pan/zoom holds until next step, and mid-step ops never move the camera', () => {
+  const store = createFixtureStore({
+    ops: singleChapterOps(),
+    init: { stage: { w: 1440, h: 900 }, following: true },
+  });
+  const boxes = {
+    gw: { x: 40, y: 120, w: 160, h: 70 },
+    api: { x: 460, y: 120, w: 160, h: 70 },
+    db: { x: 1500, y: 120, w: 160, h: 70 },
+  };
+  const canvas = { w: 1800, h: 400 };
+  store.dispatch({ type: 'layoutMeasured', canvas, offset: { x: 0, y: 0 }, boxes });
+
+  // Whole-board fit keeps the entire board in view even though labels land under floor (1408/1800 * 13.5 = 10.56 px).
+  const fitted = store.getSnapshot().camera.view;
+  assert.equal(store.getSnapshot().camera.owner, 'fit');
+  assert.ok(fitted.k * NODE_TITLE_SIZE < DEFAULT_PROFILE.textFloor, 'whole-board fit does not stop at the floor');
+
+  // Lighting step 0 (gw>api) zooms in so lit box labels land at textTarget (13 px).
+  store.dispatch({ type: 'focusStep', step: 0 });
+  const step0View = store.getSnapshot().camera.view;
+  assert.equal(store.getSnapshot().camera.owner, 'follow');
+  assert.ok(Math.abs(step0View.k * NODE_TITLE_SIZE - DEFAULT_PROFILE.textTarget) < 1e-6,
+    'Follow brings lit box labels to target');
+
+  // Mid-step under owner === 'follow': new ops, layoutMeasured, and stageResized must NOT move the camera.
+  store.apply([{ op: 'say', text: 'An aside mid-step.' }, { op: 'node', id: 'cache', label: 'Cache' }]);
+  assert.deepEqual(store.getSnapshot().camera.view, step0View, 'new ops mid-step do not move a follow view');
+  assert.equal(store.getSnapshot().camera.owner, 'follow');
+  store.dispatch({
+    type: 'layoutMeasured',
+    canvas: { w: 2100, h: 400 },
+    offset: { x: 0, y: 0 },
+    boxes: { ...boxes, cache: { x: 1850, y: 120, w: 160, h: 70 } },
+  });
+  assert.deepEqual(store.getSnapshot().camera.view, step0View, 'layoutMeasured mid-step does not refit a follow view');
+  store.dispatch({ type: 'stageResized', size: { w: 1200, h: 800 } });
+  assert.deepEqual(store.getSnapshot().camera.view, step0View, 'stageResized mid-step does not refit a follow view');
+
+  // Mid-step under owner === 'reader': reader pan/zoom holds while step stays the same.
+  store.dispatch({ type: 'pan', dx: -120, dy: 40 });
+  store.dispatch({ type: 'zoom', factor: 0.7 });
+  const readerView = store.getSnapshot().camera.view;
+  assert.equal(store.getSnapshot().camera.owner, 'reader');
+  store.apply([{ op: 'say', text: 'Another line on the same step.' }]);
+  store.dispatch({ type: 'layoutMeasured', canvas: { w: 2200, h: 400 }, offset: { x: 0, y: 0 }, boxes });
+  store.dispatch({ type: 'stageResized', size: { w: 1440, h: 900 } });
+  assert.deepEqual(store.getSnapshot().camera.view, readerView, 'reader pan/zoom holds across mid-step ops and layout changes');
+  assert.equal(store.getSnapshot().camera.owner, 'reader');
+
+  // Re-focusing the same step (step 0) does not disturb the reader's view.
+  store.dispatch({ type: 'focusStep', step: 0 });
+  assert.deepEqual(store.getSnapshot().camera.view, readerView, 'staying on the same step keeps the reader view');
+
+  // Mid-step under owner === 'fit': explicit Fit mid-step holds across new ops and layout changes.
+  store.dispatch({ type: 'fit', smooth: false });
+  const midFitView = store.getSnapshot().camera.view;
+  assert.equal(store.getSnapshot().camera.owner, 'fit');
+  store.apply([{ op: 'say', text: 'More context mid-step.' }]);
+  store.dispatch({ type: 'layoutMeasured', canvas: { w: 2300, h: 400 }, offset: { x: 0, y: 0 }, boxes });
+  store.dispatch({ type: 'stageResized', size: { w: 1440, h: 900 } });
+  assert.deepEqual(store.getSnapshot().camera.view, midFitView, 'mid-step ops/layout do not move camera even under fit owner');
+  assert.equal(store.getSnapshot().camera.owner, 'fit');
+
+  // Next step change hands the view back to Follow (from reader too) and zooms to target on step 1 (api>db).
+  store.dispatch({ type: 'pan', dx: 80, dy: 0 });
+  assert.equal(store.getSnapshot().camera.owner, 'reader');
+  store.dispatch({ type: 'focusStep', step: 1 });
+  const step1View = store.getSnapshot().camera.view;
+  assert.equal(store.getSnapshot().camera.owner, 'follow', 'step change hands ownership back to Follow');
+  assert.notDeepEqual(step1View, readerView);
+  assert.ok(Math.abs(step1View.k * NODE_TITLE_SIZE - DEFAULT_PROFILE.textTarget) < 1e-6,
+    'step 1 (api>db) is framed at target');
+
+  // Clearing the active step returns to whole-board fit under Follow.
+  store.dispatch({ type: 'focusStep', step: null });
+  assert.equal(store.getSnapshot().camera.owner, 'fit');
+  assert.ok(store.getSnapshot().camera.view.k < step1View.k, 'clearing step returns to whole-board fit');
+});
+
+await test('a board opened with an active step fits and frames it on initial measurement', () => {
+  const ops = [...singleChapterOps(), { op: 'focus', step: 0 }];
+  const store = createFixtureStore({ ops, init: { exported: true, following: true } });
+  // Before stage and layout are measured, owner stays 'fit' so measurement can run.
+  assert.equal(store.getSnapshot().camera.owner, 'fit');
+  store.dispatch({ type: 'stageResized', size: { w: 1440, h: 900 }, stepsBarHeight: 54 });
+  store.dispatch({
+    type: 'layoutMeasured',
+    canvas: { w: 1800, h: 400 },
+    offset: { x: 0, y: 0 },
+    boxes: {
+      gw: { x: 40, y: 120, w: 160, h: 70 },
+      api: { x: 460, y: 120, w: 160, h: 70 },
+      db: { x: 1500, y: 120, w: 160, h: 70 },
+    },
+  });
+  assert.equal(store.getSnapshot().camera.owner, 'follow');
+  assert.ok(Math.abs(store.getSnapshot().camera.view.k * NODE_TITLE_SIZE - DEFAULT_PROFILE.textTarget) < 1e-6,
+    'initial measurement of an exported lit step zooms to target');
 });
 
 await test('narrator playback: whole-board tour switches chapters, steps, and returns to map', () => {

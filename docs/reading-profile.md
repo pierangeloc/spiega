@@ -16,17 +16,24 @@ a number in it leaves the SVG of every board byte for byte as it was.
 | field | default | what it governs |
 |---|---|---|
 | `textFloor` | 12 | the least a box's label may land at on screen, in px, before it is deciphered rather than read |
-| `subFloor` | 10 | the same for the greyed sub under a label |
+| `textTarget` | 13 | the screen size, in px, Follow aims to bring a lit box's label up to when a step is lit |
+| `subFloor` | 10 | the same floor for the greyed sub under a label |
 | `viewW`, `viewH` | 1440, 900 | the screen the audit assumes, and the viewport `spiega compare` frames in unless told another |
-| `pad` | 30 | room the camera leaves round the lit boxes when it pulls back to show them |
+| `pad` | 30 | room the camera leaves round the lit boxes when it pulls back or zooms in to frame them |
 | `spare` | 30 | room round the lit boxes that counts as "in view with room to spare", so the camera holds still |
 | `holdSlack` | 2 | how far a board may overhang its pane and still count as wholly on screen |
 | `minPane` | 60 | a pane smaller than this is mid-resize, and the camera declines to frame in it |
 | `minZoom` | 0.05 | the camera never zooms out past this |
+| `fitMargin` | 32 | screen-pixel margin subtracted around the board when fitting it into the stage |
+| `fitStepsMargin` | 86 | vertical screen-pixel margin reserved when fitting a board with a steps bar |
+| `fitMaxZoom` | 1.25 | the furthest `fitView` will zoom in on a small board |
+| `fitTopInset` | 12 | minimum screen-pixel gap from the top of the stage when `fitView` places the board |
 
-The audit reads the first four: a board that lands its labels under `textFloor`
-at `viewW`×`viewH` is told so, with the profile's own numbers in the sentence.
-The camera reads the rest. The defaults are today's numbers exactly.
+The audit reads `textFloor`, `subFloor`, `viewW`, `viewH`, `minZoom`, and the
+fit margins and cap: a board that lands its labels under `textFloor` at
+`viewW`×`viewH` — framed with the same fit arithmetic the page uses — is told
+so, with the profile's own numbers in the sentence. The camera reads the rest.
+The defaults are today's numbers exactly.
 
 ## What is not, and why
 
@@ -36,8 +43,6 @@ The camera reads the rest. The defaults are today's numbers exactly.
 - **The type scale** — the box label's 13.5, `TAG_SIZE`, `PILL_SPACING`.
 - **Layout tuning** — the gaps and penalties in `layout.ts`, `floating.ts`,
   `edges.ts`.
-- **The page's fit margins** (32, 86, 1.25). They are fit policy, and #207
-  decides it.
 - **Contrast and dimming**, which are #208.
 
 Each of these moves a committed picture when it changes, so each is a separate
@@ -101,12 +106,3 @@ you can scroll to. The page says at the top to set browser zoom to 100% (⌘0);
 sizes are true only then.
 
 An unknown profile name is an error, not a panel.
-
-## Caveats
-
-- **`compare` and the audit disagree on label px.** For the issue-113 board at
-  1440×900, `compare` prints 11.3 px and the audit says 11.6. `compare` frames
-  with the page's own `fitView`, which leaves 32 px (and 86 px under a flow
-  strip) of margin; the audit's arithmetic is the view over the board's width
-  with no margin. Neither was changed, since moving the audit's number would move
-  warnings. Which is right is for #207 to decide.
