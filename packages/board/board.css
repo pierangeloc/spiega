@@ -1,7 +1,7 @@
 
   :root{
     --paper:#f2efe7; --panel:#f8f6f0; --ink:#231e16; --muted:#857d6e;
-    --rule:#ddd6c8; --soft:#ebe6da; --accent:#ef6a4c; --shadow:#41538f;
+    --rule:#ddd6c8; --soft:#ebe6da; --accent:#c2185b; --shadow:#41538f;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --rail: 310px;
   }
@@ -258,6 +258,23 @@
     box-shadow:4px 4px 0 rgba(35,30,22,.18)}
   .menu.open .sheet{display:flex}
   .menu .sheet .btn{border:none;padding:5px 11px;text-align:right}
+  /* Toggleable board legend (#208): lists the kinds present on the current
+     surface alongside line semantics so colour and shape are self-explaining
+     in both live boards and exported snapshots. Opens left of `.tools` and
+     caps its width so a narrow split pane never clips it. */
+  .legend{position:absolute;top:0;right:38px;min-width:176px;max-width:min(260px,calc(100vw - 76px));
+    background:var(--panel);border:1.5px solid var(--ink);border-radius:13px;padding:10px 12px;
+    box-shadow:4px 4px 0 rgba(35,30,22,.18);font-size:11px;line-height:1.4;color:var(--ink)}
+  .legend .k{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+    font-weight:700;margin-bottom:6px}
+  .legend ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+  .legend li{display:flex;align-items:center;gap:8px}
+  .legend .sw{width:14px;height:11px;border-radius:3px;border:1.5px solid var(--ink);flex:none}
+  .legend .sw.dash{border-style:dashed}
+  .legend .sep{border-top:1px solid var(--rule);margin:7px 0;padding-top:7px}
+  .legend .ln{width:18px;height:0;border-top:2px solid var(--ink);flex:none}
+  .legend .ln.async{border-top-style:dashed;border-top-color:var(--muted)}
+  .legend .ln.lit{border-top-color:var(--accent);border-top-width:2.5px}
 
   /* ---- the map: the explanation from above ----
      A tab strip says a board has four chapters and nothing about how they

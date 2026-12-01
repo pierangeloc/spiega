@@ -41,7 +41,8 @@
 
 import type { Pt } from './ink.js';
 import { DEFAULT_PROFILE, fitScale, type ReadingProfile } from './reading.js';
-import { MUTED } from './theme.js';
+import { BODIES, BODY_DIM, BODY_NAMES, INK, MUTED, PAPER, TEXT_DIM, bodyOf, composite, contrastRatio } from './theme.js';
+import { KINDS, TEXT_ON_PAPER } from './glyphs.js';
 
 type Rect = { x: number, y: number, w: number, h: number };
 type Route = { key: string, pts: Pt[] };
@@ -195,8 +196,9 @@ export function measureDrawing(svg: string) {
     if (tag === 'text') {
       const b = textBox(attrs, body, dx, dy);
       if (nodeId !== undefined) {
-        // a sub is the one line on a box lettered in the muted grey
-        const sub = attr(attrs, 'fill') === MUTED;
+        // a sub carries the `sub` class (or, in frozen older SVGs, the muted grey fill)
+        const cls = attr(attrs, 'class') || '';
+        const sub = /\bsub\b/.test(cls) || attr(attrs, 'fill') === MUTED;
         nodeText.push({ id: nodeId, text: unescape(body), size: Number(attr(attrs, 'font-size')), sub, ...b });
       }
       else if (call) {
@@ -514,4 +516,41 @@ export function report({ over = [], astray = [], buried = [], crossings = 0 }: {
   }
   if (crossings > CROSSINGS_FLOOR) lines.push(`${crossings} pairs of lines cross`);
   return lines;
+}
+
+/* Contrast check across every glyph kind × body colour, active and dimmed
+   (#208, #226). Returns any combination whose label or sub falls below WCAG AA
+   (4.5:1 active) or the dimmed floor (3:1 dimmed). */
+export const CONTRAST_ACTIVE_FLOOR = 4.5;
+export const CONTRAST_DIM_FLOOR = 3.0;
+export type ContrastFailure = {
+  kind: string, body: string, state: 'active' | 'dim',
+  role: 'label' | 'sub', ratio: number, floor: number,
+};
+
+export function contrastAudit(
+  activeFloor = CONTRAST_ACTIVE_FLOOR,
+  dimFloor = CONTRAST_DIM_FLOOR,
+): ContrastFailure[] {
+  const failures: ContrastFailure[] = [];
+  for (const kind of KINDS) {
+    const onPaper = TEXT_ON_PAPER.has(kind);
+    for (const body of BODY_NAMES) {
+      const m = bodyOf(body, kind);
+      const bgActive = onPaper ? PAPER : m.l;
+      const bgDim = onPaper ? PAPER : composite(m.l, PAPER, BODY_DIM);
+      const subInk = onPaper ? BODIES.paper.d : m.d;
+      const checks: [ContrastFailure['state'], ContrastFailure['role'], string, string, number][] = [
+        ['active', 'label', INK, bgActive, activeFloor],
+        ['active', 'sub', subInk, bgActive, activeFloor],
+        ['dim', 'label', composite(INK, bgDim, TEXT_DIM), bgDim, dimFloor],
+        ['dim', 'sub', composite(subInk, bgDim, TEXT_DIM), bgDim, dimFloor],
+      ];
+      for (const [state, role, fg, bg, floor] of checks) {
+        const ratio = contrastRatio(fg, bg);
+        if (ratio < floor) failures.push({ kind, body, state, role, ratio, floor });
+      }
+    }
+  }
+  return failures;
 }

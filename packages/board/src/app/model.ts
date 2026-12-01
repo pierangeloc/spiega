@@ -118,6 +118,7 @@ export type Model = {
 
   readonly railOpen: boolean,
   readonly exportMenuOpen: boolean,
+  readonly legendOpen: boolean,
   readonly caption: Caption | null,
 };
 
@@ -202,6 +203,7 @@ export function init(options: InitOptions = {}): Model {
 
     railOpen: options.railOpen ?? true,
     exportMenuOpen: false,
+    legendOpen: false,
     caption: null,
   };
 }

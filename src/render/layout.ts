@@ -112,7 +112,7 @@ const WALL_AIR = 16;
 
 import { wrapText, NOTE_LINES, nodeText, NODE_TITLE_SIZE, tagLines, pillSize } from './ink.js';
 import { measureMath } from './math.js';
-import { inkAt, inkSpan } from './glyphs.js';
+import { inkAt, inkSpan, glyphMeasure } from './glyphs.js';
 
 const SIZES: Record<string, (n: LayoutNode, tw: number) => Size> = {
   service:   (n, tw) => ({ w: Math.max(156, tw + 52), h: 70 }),
@@ -130,6 +130,9 @@ const SIZES: Record<string, (n: LayoutNode, tw: number) => Size> = {
   field:     (n, tw) => ({ w: Math.max(150, tw + 52), h: 64 }),
   client:    (n, tw) => ({ w: Math.max(146, tw + 48), h: 92 }),
   external:  (n, tw) => ({ w: Math.max(220, tw + 120), h: 140 }),
+  /* A vessel's belly is narrower than its layout box, and its rim and level
+     line take vertical room at the top and bottom (#226). */
+  vessel:    (n, tw) => ({ w: Math.max(166, tw + 68), h: 86 }),
   /* Measured, not estimated. Every other kind guesses its width from a
      character count, which is fine for a label and wrong for a formula: a
      fraction is one line in the source and two on the board. */
@@ -159,7 +162,7 @@ export function sizeOf(n: LayoutNode): { w: number, h: number, labelBelow: numbe
   /* The box is as wide as the wrapped text, not the typed text, and as much
      taller as the wrapping added. A queue keeps its text underneath the slots,
      so there it is the strip below that grows. */
-  const t = nodeText(n.label, n.sub);
+  const t = nodeText(n.label, n.sub, glyphMeasure(n.kind));
   const tw = Math.max(0, ...t.title.map(l => textWidth(l)), ...t.sub.map(l => textWidth(l, 10)));
   const s = fn(n, tw);
   const below = s.labelBelow ? s.labelBelow + t.extra : 0;

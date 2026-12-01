@@ -833,10 +833,13 @@ function transition(model: Model, msg: Msg): UpdateResult {
     }
 
     case 'toggleExportMenu':
-      return noCmds({ ...model, exportMenuOpen: !model.exportMenuOpen });
+      return noCmds({ ...model, exportMenuOpen: !model.exportMenuOpen, legendOpen: false });
 
     case 'closeExportMenu':
       return model.exportMenuOpen ? noCmds({ ...model, exportMenuOpen: false }) : noCmds(model);
+
+    case 'toggleLegend':
+      return noCmds({ ...model, legendOpen: !model.legendOpen, exportMenuOpen: false });
 
     case 'requestExport': {
       if (model.exported || !model.board) return noCmds({ ...model, exportMenuOpen: false });

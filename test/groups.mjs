@@ -23,7 +23,7 @@ process.env.USERPROFILE = HOME;
 const { emptyBoard, applyOps, boardOps } = await import('../src/board/state.js');
 const { groupRuns, lineStates, scriptSteps } = await import('../src/board/script.js');
 const { renderSVG } = await import('../src/render/render.js');
-const { ACCENT } = await import('../src/render/theme.js');
+const { ACCENT, BODY_DIM } = await import('../src/render/theme.js');
 const { snapshotHTML } = await import('../src/board/snapshot.js');
 
 let n = 0;
@@ -303,8 +303,10 @@ await test('a compacted board keeps the attribution the log walk gave it', async
    and the accent only ever on the step itself. */
 const opacities = board => {
   const svg = renderSVG(board, { margin: 16 }).svg;
-  return Object.fromEntries((board.nodes || []).map(n => [n.id,
-    Number((svg.match(new RegExp(`data-node="${n.id}" opacity="([^"]+)"`)) || [, '1'])[1])]));
+  return Object.fromEntries((board.nodes || []).map(n => {
+    const dim = svg.includes(`data-node="${n.id}" data-dim="1"`);
+    return [n.id, dim ? BODY_DIM : 1];
+  }));
 };
 
 const chain = (grouped, at) => {
@@ -327,13 +329,13 @@ const chain = (grouped, at) => {
 
 await test('the rest of the phase stays at full strength while the rest of the board recedes', async () => {
   const o = opacities(chain(true, 2));      // step 3 of 5, in the phase with step 4
-  assert.deepEqual(o, { food: 0.5, gut: 0.5, blood: 1, cell: 1, co2: 1, lung: 0.5 },
+  assert.deepEqual(o, { food: BODY_DIM, gut: BODY_DIM, blood: 1, cell: 1, co2: 1, lung: BODY_DIM },
     'blood and cell are the step; co2 is the far end of its phase; the rest dims');
 });
 
 await test('an ungrouped step lights exactly what it always did', async () => {
   const o = opacities(chain(false, 2));
-  assert.deepEqual(o, { food: 0.5, gut: 0.5, blood: 1, cell: 1, co2: 0.5, lung: 0.5 },
+  assert.deepEqual(o, { food: BODY_DIM, gut: BODY_DIM, blood: 1, cell: 1, co2: BODY_DIM, lung: BODY_DIM },
     'without a group there is no context, and the board behaves as it always has');
 });
 

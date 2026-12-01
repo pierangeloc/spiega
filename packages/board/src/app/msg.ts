@@ -88,6 +88,7 @@ export type Msg =
   | { readonly type: 'toggleRail' }
   | { readonly type: 'toggleExportMenu' }
   | { readonly type: 'closeExportMenu' }
+  | { readonly type: 'toggleLegend' }
   | { readonly type: 'requestExport', readonly scope: 'all' | 'chapter' }
   | { readonly type: 'setCaption', readonly caption: Caption | null };
 

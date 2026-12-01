@@ -6,17 +6,34 @@
    animate on: cast shadow, body fill, thickness band, ink outline, detail, label.
    ============================================================ */
 
-import { INK, MUTED, SHADOW, ACCENT, bodyOf, mix } from './theme.js';
+import { INK, MUTED, SHADOW, ACCENT, BODIES, BODY_DIM, TEXT_DIM, bodyOf, mix } from './theme.js';
 import type { Body } from './theme.js';
 import {
   roughRect, roughLine, roughEllipse, roughArc, roughPoly, roundedPts,
   stroke, fill, text, hashSeed, rng, wrapText, NOTE_LINES, lettering,
-  nodeText, NODE_TITLE_SIZE, NODE_TITLE_LH, NODE_SUB_LH, tabSize, waver, round2 } from './ink.js';
-import type { Pt } from './ink.js';
+  nodeText, NODE_TITLE_SIZE, NODE_TITLE_CHARS, NODE_SUB_CHARS, NODE_TITLE_LH, NODE_SUB_LH, tabSize, waver, round2 } from './ink.js';
+import type { Pt, TextMeasure } from './ink.js';
 import { measureMath, drawMath } from './math.js';
 
 const SH_DX = 5, SH_DY = 6;          // the cast shadow sits down and to the left-ish
 const R = 12;                         // default corner radius
+
+/* Glyphs whose text sits on bare paper rather than on their body fill. Used
+   both when choosing a sub's ink and when auditing contrast (#208, #226). */
+export const TEXT_ON_PAPER = new Set(['queue', 'particle', 'source', 'formula']);
+
+/* Per-glyph text wrap limits (#226). A box whose drawing is narrower than its
+   layout rectangle — notably a vessel's bowl — wraps its label and sub to what
+   the shape actually holds, and layout asks for the same measure so box height
+   and drawn lines cannot drift apart. */
+const MEASURES: Record<string, Required<TextMeasure>> = {
+  vessel:   { titleChars: 13, subChars: 16 },
+  external: { titleChars: 18, subChars: 24 },
+};
+
+export function glyphMeasure(kind?: string): Required<TextMeasure> {
+  return (kind && MEASURES[kind]) || { titleChars: NODE_TITLE_CHARS, subChars: NODE_SUB_CHARS };
+}
 
 /* What a glyph reads off a node. Layout hands a reduced node (no body colour,
    no count), render hands the full board node; both need no more than this. */
@@ -27,7 +44,14 @@ type NodeLike = {
 
 type Box = { x: number, y: number, w: number, h: number };
 
-type GlyphFn = (box: Box, n: NodeLike, m: Body, seed: number, side: string) => string;
+type GlyphFn = (box: Box, n: NodeLike, m: Body, seed: number, side: string, dim: boolean) => string;
+
+/* Separate body and lettering when a node is dimmed (#208) so shapes recede to
+   BODY_DIM while text stays at TEXT_DIM and clears 3:1 against the dimmed face. */
+const layer = (body: string, label: string, dim: boolean): string =>
+  dim
+    ? `<g class="node-body" opacity="${BODY_DIM}">${body}</g><g class="node-label" opacity="${TEXT_DIM}">${label}</g>`
+    : body + label;
 
 /* The shadow is flat cobalt, never a blur: a blurred shadow is a screen effect,
    a flat offset one is what you get when you ink a shape twice on paper. */
@@ -37,15 +61,23 @@ const castShadow = (d: string, dx = SH_DX, dy = SH_DY): string =>
 /* A title and a sub, each wrapped (see nodeText), the block centred on `cy`. A
    title of one line over a sub of one line lands exactly where it always did;
    every extra line moves the block up by half a line so it grows both ways. */
-const labelBlock = (cx: number, cy: number, title: string | undefined, subtitle: string | undefined, { titleSize = NODE_TITLE_SIZE, color = INK }: { titleSize?: number, color?: string } = {}): string => {
+const labelBlock = (
+  cx: number,
+  cy: number,
+  title: string | undefined,
+  subtitle: string | undefined,
+  { titleSize = NODE_TITLE_SIZE, color = INK, subColor = BODIES.paper.d, measure }: {
+    titleSize?: number, color?: string, subColor?: string, measure?: TextMeasure,
+  } = {},
+): string => {
   if (!title) return '';
-  const t = nodeText(title, subtitle);
+  const t = nodeText(title, subtitle, measure);
   const top = cy + (subtitle ? -3 : 4.5) - t.extra / 2;
   let out = t.title.map((ln, i) =>
     text(cx, top + i * NODE_TITLE_LH, ln, { size: titleSize, color, upper: true, spacing: 0.06 })).join('');
   const subTop = top + 16 + (t.title.length - 1) * NODE_TITLE_LH;
   out += t.sub.map((ln, j) =>
-    text(cx, subTop + j * NODE_SUB_LH, ln, { size: 10, color: MUTED, weight: 500, spacing: 0.04 })).join('');
+    text(cx, subTop + j * NODE_SUB_LH, ln, { size: 10, color: subColor, weight: 500, spacing: 0.04, cls: 't sub' })).join('');
   return out;
 };
 
@@ -72,12 +104,14 @@ const thicknessBand = (x: number, y: number, w: number, h: number, m: string, se
 
 /* ---------- the glyphs ---------- */
 
-function gService(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gService(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const body = roughRect(x, y, w, h, R, { seed, amp: 1.0 });
-  return castShadow(body) + fill(body, m.l) + thicknessBand(x, y, w, h, m.m, seed) +
-    stroke(body, { w: 2 }) +
-    labelBlock(x + w / 2, y + h / 2, n.label, n.sub);
+  return layer(
+    castShadow(body) + fill(body, m.l) + thicknessBand(x, y, w, h, m.m, seed) + stroke(body, { w: 2 }),
+    labelBlock(x + w / 2, y + h / 2, n.label, n.sub, { subColor: m.d }),
+    dim,
+  );
 }
 
 /* A gateway is a service with a chevron bitten out of its leading edge — the
@@ -93,19 +127,22 @@ function gatewayPts(box: Box): Pt[] {
   ];
 }
 
-function gGateway(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gGateway(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const c = 14;
   const pts = gatewayPts(box);
   const body = roughPoly(pts, { seed, amp: 1.0, step: 24 });
-  return castShadow(body) + fill(body, m.l) +
-    stroke(body, { w: 2 }) +
-    stroke(roughLine([x + c + 10, y + 8], [x + c + 10, y + h - 8], { seed: seed + 7, amp: 0.8 }),
-      { w: 1.1, color: m.d, opacity: 0.55 }) +
-    labelBlock(x + c / 2 + w / 2, y + h / 2, n.label, n.sub);
+  return layer(
+    castShadow(body) + fill(body, m.l) +
+      stroke(body, { w: 2 }) +
+      stroke(roughLine([x + c + 10, y + 8], [x + c + 10, y + h - 8], { seed: seed + 7, amp: 0.8 }),
+        { w: 1.1, color: m.d, opacity: 0.55 }),
+    labelBlock(x + c / 2 + w / 2, y + h / 2, n.label, n.sub, { subColor: m.d }),
+    dim,
+  );
 }
 
-function gDatastore(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gDatastore(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const ry = Math.min(14, h * 0.2), cx = x + w / 2;
   const topY = y + ry, botY = y + h - ry;
@@ -114,13 +151,16 @@ function gDatastore(box: Box, n: NodeLike, m: Body, seed: number): string {
     `A${w / 2} ${ry} 0 0 0 ${x + w} ${botY}` + `L${x + w} ${topY}` +
     `A${w / 2} ${ry} 0 0 0 ${x} ${topY}Z`;
   const lip = roughEllipse(cx, topY, w / 2, ry, { seed: seed + 3 });
-  return castShadow(silhouette) + fill(silhouette, m.l) +
-    fill(lip, mix(m.l, '#ffffff', 0.35)) +
-    stroke(roughArc(cx, botY, w / 2, ry, 0, 180, { seed: seed + 5 }), { w: 2 }) +
-    stroke(roughLine([x, topY], [x, botY], { seed: seed + 6, amp: 0.8 }), { w: 2 }) +
-    stroke(roughLine([x + w, topY], [x + w, botY], { seed: seed + 8, amp: 0.8 }), { w: 2 }) +
-    stroke(lip, { w: 2 }) +
-    labelBlock(cx, y + h / 2 + ry / 2, n.label, n.sub);
+  return layer(
+    castShadow(silhouette) + fill(silhouette, m.l) +
+      fill(lip, mix(m.l, '#ffffff', 0.35)) +
+      stroke(roughArc(cx, botY, w / 2, ry, 0, 180, { seed: seed + 5 }), { w: 2 }) +
+      stroke(roughLine([x, topY], [x, botY], { seed: seed + 6, amp: 0.8 }), { w: 2 }) +
+      stroke(roughLine([x + w, topY], [x + w, botY], { seed: seed + 8, amp: 0.8 }), { w: 2 }) +
+      stroke(lip, { w: 2 }),
+    labelBlock(cx, y + h / 2 + ry / 2, n.label, n.sub, { subColor: m.d }),
+    dim,
+  );
 }
 
 /* A queue's words sit under the slots, not in them, so it is the strip below
@@ -132,12 +172,12 @@ function queueLabel(cx: number, bottom: number, n: NodeLike): string {
       text(cx, bottom + 17 + i * NODE_TITLE_LH, ln, { size: 12, upper: true, spacing: 0.06 })).join('') +
     t.sub.map((ln, j) =>
       text(cx, bottom + 30 + (title.length - 1) * NODE_TITLE_LH + j * NODE_SUB_LH, ln,
-        { size: 10, color: MUTED, weight: 500 })).join('');
+        { size: 10, color: BODIES.paper.d, weight: 500, cls: 't sub' })).join('');
 }
 
 /* A queue shows its slots, and fills a few of them, so depth is visible at a
    glance. The filled count is cosmetic unless the spec sets n.depth. */
-function gQueue(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gQueue(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const body = roughRect(x, y, w, h, 6, { seed, amp: 0.9 });
   const slots = Math.max(3, Math.min(8, n.slots || 5));
@@ -154,36 +194,45 @@ function gQueue(box: Box, n: NodeLike, m: Body, seed: number): string {
         { w: 1.2, opacity: 0.7 });
     }
   }
-  return castShadow(body) + fill(body, m.l) + inner + stroke(body, { w: 2 }) +
-    queueLabel(x + w / 2, y + h, n);
+  return layer(
+    castShadow(body) + fill(body, m.l) + inner + stroke(body, { w: 2 }),
+    queueLabel(x + w / 2, y + h, n),
+    dim,
+  );
 }
 
 /* A cache is inked twice — the doubled outline is the visual shorthand for
    "this is a copy of something that lives elsewhere". */
-function gCache(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gCache(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const body = roughRect(x, y, w, h, R, { seed, amp: 1.0 });
   const ghost = roughRect(x + 4, y + 4, w - 8, h - 8, R - 3, { seed: seed + 11, amp: 0.9 });
-  return castShadow(body) + fill(body, m.l) + thicknessBand(x, y, w, h, m.m, seed) +
-    stroke(body, { w: 2 }) +
-    stroke(ghost, { w: 1.1, color: m.d, opacity: 0.5, dash: '7 5' }) +
-    labelBlock(x + w / 2, y + h / 2, n.label, n.sub);
+  return layer(
+    castShadow(body) + fill(body, m.l) + thicknessBand(x, y, w, h, m.m, seed) +
+      stroke(body, { w: 2 }) +
+      stroke(ghost, { w: 1.1, color: m.d, opacity: 0.5, dash: '7 5' }),
+    labelBlock(x + w / 2, y + h / 2, n.label, n.sub, { subColor: m.d }),
+    dim,
+  );
 }
 
 /* A client is a screen on a stand: the one glyph that should read as "a person
    is on the other side of this". */
-function gClient(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gClient(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const sh = h - 14;
   const body = roughRect(x, y, w, sh, 8, { seed, amp: 1.0 });
   const cx = x + w / 2;
-  return castShadow(body) + fill(body, m.l) +
-    stroke(body, { w: 2 }) +
-    stroke(roughLine([x + 10, y + sh - 11], [x + w - 10, y + sh - 11], { seed: seed + 9, amp: 0.7 }),
-      { w: 1.1, opacity: 0.45 }) +
-    stroke(roughLine([cx, y + sh], [cx, y + h - 4], { seed: seed + 12, amp: 0.6 }), { w: 2 }) +
-    stroke(roughLine([cx - 16, y + h - 3], [cx + 16, y + h - 3], { seed: seed + 13, amp: 0.6 }), { w: 2 }) +
-    labelBlock(cx, y + sh / 2 - 2, n.label, n.sub);
+  return layer(
+    castShadow(body) + fill(body, m.l) +
+      stroke(body, { w: 2 }) +
+      stroke(roughLine([x + 10, y + sh - 11], [x + w - 10, y + sh - 11], { seed: seed + 9, amp: 0.7 }),
+        { w: 1.1, opacity: 0.45 }) +
+      stroke(roughLine([cx, y + sh], [cx, y + h - 4], { seed: seed + 12, amp: 0.6 }), { w: 2 }) +
+      stroke(roughLine([cx - 16, y + h - 3], [cx + 16, y + h - 3], { seed: seed + 13, amp: 0.6 }), { w: 2 }),
+    labelBlock(cx, y + sh / 2 - 2, n.label, n.sub, { subColor: m.d }),
+    dim,
+  );
 }
 
 /* Anything outside the boundary of what is being explained: a cloud, drawn
@@ -235,17 +284,20 @@ function cloudPts(x0: number, x1: number, base: number, h: number): Pt[] {
   return pts;
 }
 
-function gExternal(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gExternal(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const base = y + h - 6;
   const pts = cloudPts(x + 4, x + w - 4, base, h);
   const body = roughPoly(pts, { seed, amp: 1.0, step: 26 });
-  return castShadow(body) + fill(body, m.l) + stroke(body, { w: 1.9 }) +
-    labelBlock(x + w / 2, base - h * 0.24, n.label, n.sub, { titleSize: 12.5 });
+  return layer(
+    castShadow(body) + fill(body, m.l) + stroke(body, { w: 1.9, color: m.d, dash: '7 5' }),
+    labelBlock(x + w / 2, base - h * 0.24, n.label, n.sub, { titleSize: 12.5, subColor: m.d, measure: glyphMeasure('external') }),
+    dim,
+  );
 }
 
 /* Compute: a stack of identical things. Replica count is the point. */
-function gCompute(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gCompute(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const copies = Math.max(1, Math.min(4, n.replicas || 3));
   const step = 6, bh = h - step * (copies - 1);
@@ -257,12 +309,16 @@ function gCompute(box: Box, n: NodeLike, m: Body, seed: number): string {
       { seed: seed + i * 17, amp: 1.0 });
     out += fill(d, i === copies - 1 ? m.l : mix(m.l, '#ffffff', 0.18)) + stroke(d, { w: i === copies - 1 ? 2 : 1.3 });
   }
-  return out + labelBlock(x + w / 2, y + step * (copies - 1) + bh / 2, n.label, n.sub);
+  return layer(
+    out,
+    labelBlock(x + w / 2, y + step * (copies - 1) + bh / 2, n.label, n.sub, { subColor: m.d }),
+    dim,
+  );
 }
 
 /* A note is the agent's own handwriting on the board: a keyword, an aside, a
    number worth remembering. Tilted, because nobody sticks one on straight. */
-function gNote(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gNote(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const tilt = ((hashSeed(n.id || n.label || 'note') % 200) / 100 - 1) * 1.6;
   const body = roughRect(0, 0, w, h, 3, { seed, amp: 1.2 });
@@ -274,8 +330,12 @@ function gNote(box: Box, n: NodeLike, m: Body, seed: number): string {
     txt += text(w / 2, y0 + i * lh, ln, { size: 12, upper: false, weight: 600, spacing: 0.02 });
   });
   return `<g transform="translate(${x} ${y}) rotate(${tilt.toFixed(2)} ${w / 2} ${h / 2})">` +
-    castShadow(body, 4, 5) + fill(body, m.l) + fill(fold, m.m) +
-    stroke(body, { w: 1.6 }) + stroke(fold, { w: 1.3 }) + txt + `</g>`;
+    layer(
+      castShadow(body, 4, 5) + fill(body, m.l) + fill(fold, m.m) +
+        stroke(body, { w: 1.6 }) + stroke(fold, { w: 1.3 }),
+      txt,
+      dim,
+    ) + `</g>`;
 }
 
 /* A formula, standing on its own.
@@ -284,7 +344,7 @@ function gNote(box: Box, n: NodeLike, m: Body, seed: number): string {
    on the board, like a note, but set rather than wrapped. The only furniture
    is a hand-drawn rule beneath it, which is what someone does when they want
    the formula to be the thing you look at. */
-function gFormula(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gFormula(box: Box, n: NodeLike, _m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const src = n.label || '';
   const size = 17;
@@ -292,11 +352,15 @@ function gFormula(box: Box, n: NodeLike, m: Body, seed: number): string {
   const cx = w / 2, baseline = h / 2 + mm.a / 2;
   const rule = roughLine([cx - mm.w / 2 - 6, baseline + mm.d + 7],
     [cx + mm.w / 2 + 6, baseline + mm.d + 7], { seed: seed + 3, amp: 0.7, step: 11 });
+  const sub = n.sub
+    ? text(cx, h - 2, n.sub, { size: 10, color: BODIES.paper.d, weight: 500, cls: 't sub' })
+    : '';
   return `<g transform="translate(${x} ${y})">` +
-    drawMath(cx, baseline, src, { size, anchor: 'middle', seed }) +
-    stroke(rule, { w: 1.5, color: ACCENT }) +
-    (n.sub ? text(cx, h - 2, n.sub, { size: 10, color: MUTED, weight: 500 }) : '') +
-    `</g>`;
+    layer(
+      stroke(rule, { w: 1.5, color: ACCENT }),
+      drawMath(cx, baseline, src, { size, anchor: 'middle', seed }) + sub,
+      dim,
+    ) + `</g>`;
 }
 
 /* ---------- the field glyph ----------
@@ -326,7 +390,7 @@ function notchPts(x: number, y: number, w: number, h: number, side: string, d: n
       [x + w, y + h], [x, y + h]];
 }
 
-function gField(box: Box, n: NodeLike, m: Body, seed: number, side: string): string {
+function gField(box: Box, n: NodeLike, m: Body, seed: number, side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   /* Deep enough to read as a notch from across a room, shallow enough that
      the card is still a card. */
@@ -338,9 +402,12 @@ function gField(box: Box, n: NodeLike, m: Body, seed: number, side: string): str
   /* The words sit below the notch, never under it: the bite is empty paper
      with the card's own outline around it, and a label crossing that reads as
      a mistake rather than as a tag. */
-  const label = labelBlock(x + w / 2, y + h / 2 + 3, n.label, n.sub, { titleSize: 12.5 });
-  return castShadow(body) + fill(body, m.l) + fill(band, m.m) +
-    stroke(body, { w: 2 }) + label;
+  const label = labelBlock(x + w / 2, y + h / 2 + 3, n.label, n.sub, { titleSize: 12.5, subColor: m.d });
+  return layer(
+    castShadow(body) + fill(body, m.l) + fill(band, m.m) + stroke(body, { w: 2 }),
+    label,
+    dim,
+  );
 }
 
 /* ---------- the neutral glyphs ----------
@@ -377,35 +444,42 @@ function blobPts(box: Box, seed: number): Pt[] {
   ]);
 }
 
-function gBlob(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gBlob(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const cx = x + w / 2, cy = y + h / 2;
   const pts = blobPts(box, seed);
   const body = roughPoly(pts, { seed, amp: 1.1, step: 24 });
   const under = roughPoly(pts.map(([px, py]) => [px, py + 6]), { seed: seed + 2, amp: 1.1, step: 24 });
 
-  /* The blob is narrower than its box, so the label has to fit the drawing,
-     not the box. Wrap it at the width the mass actually has, and shrink a
-     single long word rather than letting it spill over the outline. */
+  /* The blob is narrower than its box, so the label and sub have to fit the
+     drawing, not the box. Wrap both at the width the mass actually has, and
+     shrink a single long title word rather than letting it spill over the outline. */
   const source = n.label || '';
   const innerW = w * 0.78;
   const longest = Math.max(1, ...String(source).split(/\s+/).map(s => s.length));
   const titleSize = Math.max(9.5, Math.min(12.5, innerW / (longest * 0.72)));
   const maxChars = Math.max(6, Math.floor(innerW / (titleSize * 0.72)));
   const lines = source ? wrapText(source, maxChars, 3) : [];
+  const subMaxChars = Math.max(8, Math.floor(innerW / (10 * 0.66)));
+  const subLines = n.sub ? wrapText(n.sub, subMaxChars, 2) : [];
   const lh = 15, subGap = 13;
-  const blockH = (lines.length - 1) * lh + (n.sub ? subGap : 0);
+  const blockH = Math.max(0, lines.length - 1) * lh +
+    (subLines.length ? subGap + (subLines.length - 1) * NODE_SUB_LH : 0);
   const y0 = cy - blockH / 2 + 4.5;
   let lab = '';
   lines.forEach((ln, i) => {
     lab += text(cx, y0 + i * lh, ln, { size: titleSize, upper: true, spacing: 0.06 });
   });
-  if (n.sub) {
-    lab += text(cx, y0 + (lines.length - 1) * lh + subGap, n.sub,
-      { size: 10, color: MUTED, weight: 500, spacing: 0.04 });
-  }
-  return castShadow(body) + fill(under, m.m) + fill(body, m.l) +
-    stroke(body, { w: 2 }) + lab;
+  const subY0 = y0 + Math.max(0, lines.length - 1) * lh + subGap;
+  subLines.forEach((ln, j) => {
+    lab += text(cx, subY0 + j * NODE_SUB_LH, ln,
+      { size: 10, color: m.d, weight: 500, spacing: 0.04, cls: 't sub' });
+  });
+  return layer(
+    castShadow(body) + fill(under, m.m) + fill(body, m.l) + stroke(body, { w: 2 }),
+    lab,
+    dim,
+  );
 }
 
 /* A vessel holds something. In the wide, short box the layout hands a node, a
@@ -442,7 +516,7 @@ function vesselGeom(box: Box): VesselGeom {
   };
 }
 
-function gVessel(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gVessel(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { y, h } = box;
   const g = vesselGeom(box);
   const { cx, top, bottom, rimRX, baseRX, lipRy } = g;
@@ -451,10 +525,13 @@ function gVessel(box: Box, n: NodeLike, m: Body, seed: number): string {
   const base = roughPoly(g.base, { seed: seed + 4, amp: 0.6 });
   const level = roughLine([cx - baseRX * 0.8, y + h * 0.84], [cx + baseRX * 0.8, y + h * 0.84],
     { seed: seed + 7, amp: 0.7, step: 14 });
-  return castShadow(body) + fill(body, m.l) + fill(base, m.m) + fill(lip, m.m) +
-    stroke(body, { w: 2 }) + stroke(lip, { w: 2 }) +
-    stroke(level, { w: 1.2, color: m.d, opacity: 0.55 }) +
-    labelBlock(cx, y + h * 0.54, n.label, n.sub);
+  return layer(
+    castShadow(body) + fill(body, m.l) + fill(base, m.m) + fill(lip, m.m) +
+      stroke(body, { w: 2 }) + stroke(lip, { w: 2 }) +
+      stroke(level, { w: 1.2, color: m.d, opacity: 0.55 }),
+    labelBlock(cx, y + h * 0.54, n.label, n.sub, { subColor: m.d, measure: glyphMeasure('vessel') }),
+    dim,
+  );
 }
 
 /* A particle is one small thing, with two neighbours to say it is a particle
@@ -469,7 +546,7 @@ function particleOrb(box: Box): { cx: number, cy: number, rx: number, ry: number
   return { cx: x + w / 2, cy: y + Math.min(20, h * 0.27), rx: r, ry: r * 0.94 };
 }
 
-function gParticle(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gParticle(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { y, h } = box;
   const { cx, cy, rx, ry } = particleOrb(box);
   const r = rx;
@@ -478,11 +555,14 @@ function gParticle(box: Box, n: NodeLike, m: Body, seed: number): string {
     { seed: seed + 4, amp: 0.5 });
   const a = roughEllipse(cx + r * 1.8, cy - r * 0.6, 2.6, 2.3, { seed: seed + 5, amp: 0.4 });
   const b = roughEllipse(cx - r * 1.7, cy + r * 0.8, 2.1, 1.9, { seed: seed + 6, amp: 0.4 });
-  return castShadow(orb) + fill(orb, m.l) + fill(shine, mix(m.l, '#ffffff', 0.5)) +
-    fill(a, m.m) + fill(b, m.m) + stroke(orb, { w: 2 }) +
-    stroke(a, { w: 0.9, color: m.d, opacity: 0.45 }) +
-    stroke(b, { w: 0.9, color: m.d, opacity: 0.45 }) +
-    labelBlock(cx, y + h - 18, n.label, n.sub);
+  return layer(
+    castShadow(orb) + fill(orb, m.l) + fill(shine, mix(m.l, '#ffffff', 0.5)) +
+      fill(a, m.m) + fill(b, m.m) + stroke(orb, { w: 2 }) +
+      stroke(a, { w: 0.9, color: m.d, opacity: 0.45 }) +
+      stroke(b, { w: 0.9, color: m.d, opacity: 0.45 }),
+    labelBlock(cx, y + h - 18, n.label, n.sub, { subColor: BODIES.paper.d }),
+    dim,
+  );
 }
 
 /* A source emits: a filled disc with rays thrown off it. It is the sun, a
@@ -496,7 +576,7 @@ function sourceDisc(box: Box): { cx: number, cy: number, rx: number, ry: number 
   return { cx: x + w / 2, cy: y + 21, rx: r, ry: r * 0.95 };
 }
 
-function gSource(box: Box, n: NodeLike, m: Body, seed: number): string {
+function gSource(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim: boolean): string {
   const { y, h } = box;
   const { cx, cy, rx, ry } = sourceDisc(box);
   const r = rx;
@@ -510,8 +590,11 @@ function gSource(box: Box, n: NodeLike, m: Body, seed: number): string {
       [cx + Math.cos(a) * outer, cy + Math.sin(a) * outer],
       { seed: seed + 10 + i, amp: 0.5, step: 7 }), { w: 1.6, color: m.d });
   }
-  return castShadow(disc) + fill(disc, m.l) + stroke(disc, { w: 2 }) + rays +
-    labelBlock(cx, y + h - 20, n.label, n.sub);
+  return layer(
+    castShadow(disc) + fill(disc, m.l) + stroke(disc, { w: 2 }) + rays,
+    labelBlock(cx, y + h - 20, n.label, n.sub, { subColor: BODIES.paper.d }),
+    dim,
+  );
 }
 
 const GLYPHS: Record<string, GlyphFn> = {
@@ -527,10 +610,10 @@ const glyphSeed = (n: NodeLike): number => hashSeed(n.id || n.label || 'n') % 10
 
 /* `side` is the field glyph's notch side: which way the value runs. It is
    decided by the caller, which is the only place that knows the edges. */
-export function drawNode(n: NodeLike, box: Box, side = 'right'): string {
+export function drawNode(n: NodeLike, box: Box, side = 'right', dim = false): string {
   const kind = (n.kind && GLYPHS[n.kind]) ? n.kind : 'service';
   const m = bodyOf(n.body, kind);
-  return GLYPHS[kind](box, n, m, glyphSeed(n), side);
+  return GLYPHS[kind](box, n, m, glyphSeed(n), side, dim);
 }
 
 /* How far a glyph's ink sits inside its box, at one station along a side,

@@ -1,0 +1,30 @@
+{
+  "title": "Chopin Alveograph — Chart Drum sub on fill (#226)",
+  "active": 3,
+  "nodes": [
+    { "id": "air",       "kind": "source",  "label": "Air Pump",        "sub": "constant flow Q" },
+    { "id": "dough",     "kind": "blob",    "label": "Dough Bubble",    "sub": "clamped 55 mm disc" },
+    { "id": "manometer", "kind": "vessel",  "label": "Water Manometer", "sub": "records overpressure p(t)" },
+    { "id": "P",         "kind": "field",   "label": "P — Tenacity",    "sub": "mm H₂O · peak overpressure", "body": "mustard" },
+    { "id": "p_eq",      "kind": "formula", "label": "P = 1.1 \\cdot h_{\\max}" },
+    { "id": "drum",      "kind": "vessel",  "label": "Chart Drum",      "sub": "advances at 5.5 mm/s" },
+    { "id": "L",         "kind": "field",   "label": "L — Extensibility", "sub": "mm · abscissa at rupture", "body": "cobalt" },
+    { "id": "l_eq",      "kind": "formula", "label": "L = 5.5\\ \\frac{\\text{mm}}{\\text{s}} \\cdot t_{\\text{burst}}" }
+  ],
+  "edges": [
+    { "from": "air",       "to": "dough",     "label": "inflates at Q",        "step": 1 },
+    { "from": "dough",     "to": "manometer", "label": "internal pressure",    "step": 2 },
+    { "from": "manometer", "to": "P",         "label": "peak height h_max",    "step": 3 },
+    { "from": "P",         "to": "p_eq",      "label": "geometry factor" },
+    { "from": "dough",     "to": "drum",      "label": "inflates until burst", "step": 4 },
+    { "from": "drum",      "to": "L",         "label": "length to rupture",    "step": 5 },
+    { "from": "L",         "to": "l_eq",      "label": "speed × time" }
+  ],
+  "flow": [
+    { "edge": "air>dough",       "step": "Air inflates the clamped dough disc at constant flow Q" },
+    { "edge": "dough>manometer", "step": "Dough resists stretching, raising internal pressure p" },
+    { "edge": "manometer>P",     "step": "P is the peak overpressure — the dough's tenacity" },
+    { "edge": "dough>drum",      "step": "Chart paper advances at 5.5 mm/s until the bubble bursts" },
+    { "edge": "drum>L",          "step": "L is the horizontal distance at burst — time and extensibility" }
+  ]
+}

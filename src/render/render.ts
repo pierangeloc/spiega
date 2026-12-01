@@ -274,8 +274,9 @@ export function renderSVG(
           { seed: hashSeed(n.id) % 9999, amp: 1.3, step: 30 }),
           { w: 2.4, color: ACCENT, opacity: 0.9, dash: '14 7' })
       : '';
-    body += `<g class="node" data-node="${n.id}" opacity="${state === 'dim' ? 0.5 : 1}">` +
-      halo + drawNode(n, box, notches[n.id]) + `</g>`;
+    const dim = state === 'dim';
+    body += `<g class="node" data-node="${n.id}"${dim ? ' data-dim="1"' : ''} opacity="1">` +
+      halo + drawNode(n, box, notches[n.id], dim) + `</g>`;
   }
 
   // The wobble already lives in the path data (render/ink.js), so the filter is
