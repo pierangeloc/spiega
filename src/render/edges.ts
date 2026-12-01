@@ -13,7 +13,7 @@ import { roughLine, roughPoly, roughRect, roughEllipse, stroke, fill, text, arro
 import type { Pt } from './ink.js';
 import type { Edge } from '@spiega/core';
 import { backEdges, KNEE, EDGE_GAP } from './layout.js';
-import { CLEARANCE, crossings, grazingArrows } from './audit.js';
+import { CLEARANCE, buriedArrows, crossings, grazingArrows } from './audit.js';
 
 const GAP = EDGE_GAP;      // breathing room between a box edge and its line
 const FAN = 0.52;          // how much of a side's length the fan may spread over
@@ -212,104 +212,228 @@ export function planEdges(edges: Edge[], boxes: Record<string, Box>, lanes: Reco
   spreadKnees(rec);
 
   for (const r of rec) r.pts = route(r);
-  clearKnees(rec, boxes);
-  clearDetours(rec, boxes);
+  assignClearLanes(rec, boxes);
   return rec;
 }
 
-/* A knee need not turn before an unrelated box: it can turn after it, provided
-   both horizontal runs then clear everything. Try the box's two sides with
-   12 units of paper, just beyond the audit's 10-unit warning threshold. That
-   leaves room for the hand's wobble and a lit 3px stroke without buying more
-   board width. Candidates stay between the endpoints, so this pass cannot
-   widen the layout. Prefer the least remaining clearance deficit, then the
-   smallest movement; never exchange a graze for a new box or line collision.
+/* Clearance-aware lane assignment (#217).
 
-   This is deliberately local: authored straight lines, back edges and settled
-   waypoint routes have different constraints, and an endpoint trapped beside
-   a box may have no safe knee at all. The audit still reports those cases. */
+   An edge whose default route passes within CLEARANCE of an unrelated box —
+   including an automatic straight line whose endpoints happened to sit level
+   with each other — pays for the lane and moves to one with room. Authored
+   straight lines, back edges, settled waypoint routes, and routes that are
+   already clear are left untouched so clean boards do not churn.
+
+   Vertical lanes come from the open gutters between obstacles (and stepped
+   lanes inside each gutter, so two edges do not pile onto the same x);
+   horizontal channels come from the open bands above, between, and below
+   intervening boxes. Prefer a 1-knee lane when one clears the graze, and
+   fall back to a 2-knee channel across the intervening columns when neither
+   endpoint row clears them. Safety always wins over clearance: a move may
+   never bury a box, introduce a new graze, add a crossing, or overlap
+   another line. */
 const KNEE_CLEARANCE = CLEARANCE + 2;
-function clearKnees(rec: Route[], boxes: Record<string, Box>): void {
-  for (const r of rec) {
-    if (r.back || r.via?.length || r.e.bend === 'straight' || r.pts.length !== 4 ||
-        (r.sa !== 'left' && r.sa !== 'right')) continue;
-    const obstacles = Object.entries(boxes).filter(([id]) => id !== r.e.from && id !== r.e.to).map(([, b]) => b);
-    const distances = (pts: Pt[]): number[] => obstacles.map(b => routeDistance(pts, b));
-    const old = distances(r.pts);
-    if (!old.some(d => d > 0 && d < CLEARANCE) &&
-        (!old.some(d => d === 0) || !grazingArrows({ boxes, planned: [r] }).length)) continue;
-    const a = r.pts[0], b = r.pts[3], knee = r.pts[1][0];
-    const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
-    const candidates = obstacles.flatMap(o => [o.x - KNEE_CLEARANCE, o.x + o.w + KNEE_CLEARANCE]);
-    const deficit = (ds: number[]) => ds.reduce((sum, d) => sum + Math.max(0, CLEARANCE - d), 0);
-    let best = deficit(old), shift = 0, chosen = r.pts;
-    for (const x of candidates) {
-      if (x < lo || x > hi) continue;
-      const pts: Pt[] = [a, [x, a[1]], [x, b[1]], b];
-      const ds = distances(pts), cost = deficit(ds), move = Math.abs(x - knee);
-      if (cost > best || (cost === best && move >= shift)) continue;
-      if (!safeRoute(r, pts, ds, old, rec)) continue;
-      best = cost; shift = move; chosen = pts;
-    }
-    r.pts = chosen;
+const DETOUR_TRAVEL = 240;
+
+function verticalLanes(lo: number, hi: number, obstacles: Box[]): number[] {
+  const xs: number[] = [];
+  const spans = obstacles
+    .filter(o => o.x + o.w > lo && o.x < hi)
+    .map(o => [Math.max(lo, o.x), Math.min(hi, o.x + o.w)] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const s of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
+    else merged.push([s[0], s[1]]);
   }
+  const gaps: [number, number][] = [];
+  let cur = lo;
+  for (const [s0, s1] of merged) {
+    if (s0 > cur) gaps.push([cur, s0]);
+    cur = Math.max(cur, s1);
+  }
+  if (cur < hi) gaps.push([cur, hi]);
+
+  for (const [g0, g1] of gaps) {
+    const c0 = g0 + (g0 > lo ? KNEE_CLEARANCE : 2);
+    const c1 = g1 - (g1 < hi ? KNEE_CLEARANCE : 2);
+    if (c0 > c1) continue;
+    const mid = (c0 + c1) / 2;
+    xs.push(c0, c1, mid);
+    for (const x of [c0 + KNEE_LANE, c1 - KNEE_LANE, mid - KNEE_LANE, mid + KNEE_LANE]) {
+      if (x > c0 && x < c1) xs.push(x);
+    }
+  }
+  for (const o of obstacles) {
+    for (const x of [o.x - KNEE_CLEARANCE, o.x + o.w + KNEE_CLEARANCE]) {
+      if (x >= lo && x <= hi) xs.push(x);
+    }
+  }
+  return dedupeCoords(xs);
 }
 
-/* Sometimes neither single knee works: one horizontal run grazes a box and
-   moving the knee across that box puts the other run through its neighbour.
-   A short intermediate run can pass between them. Only try it for a remaining
-   graze on an automatic, ordinary horizontal route; it is not permission to
-   redraw an authored straight line or a reserved waypoint. The two turns must
-   bracket the grazed box, stay between the endpoints, and remain at least 12
-   units away from them. The intermediate row stays within the existing boxes'
-   vertical extent and adds at most 96 units of travel, so a small graze cannot
-   send a line on a tour of the board. Safety takes precedence over clearance:
-   the audit reports whatever cannot be moved without introducing another box
-   graze, collision, crossing or overlapping line. */
-const DETOUR_TRAVEL = 96;
-const DETOUR_REACH = 80;
-const DETOUR_CHOICES = 4;
-function clearDetours(rec: Route[], boxes: Record<string, Box>): void {
-  const top = Math.min(...Object.values(boxes).map(b => b.y));
-  const bottom = Math.max(...Object.values(boxes).map(bottomOf));
-  for (const r of rec) {
-    if (r.back || r.via?.length || r.e.bend === 'straight' || r.pts.length !== 4 ||
-        (r.sa !== 'left' && r.sa !== 'right')) continue;
-    const grazes = grazingArrows({ boxes, planned: [r] });
-    if (!grazes.length) continue;
-    const obstacles = Object.entries(boxes).filter(([id]) => id !== r.e.from && id !== r.e.to).map(([, b]) => b);
-    const old = obstacles.map(b => routeDistance(r.pts, b));
-    const deficit = (ds: number[]) => ds.reduce((sum, d) => sum + Math.max(0, CLEARANCE - d), 0);
-    const a = r.pts[0], b = r.pts[3], lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
-    const xs = [...new Set(obstacles.flatMap(o => [o.x - KNEE_CLEARANCE, o.x + o.w + KNEE_CLEARANCE]))];
-    const oldCost = deficit(old);
-    let best = oldCost, travel = 0, chosen = r.pts;
-    for (const graze of grazes) {
-      const target = boxes[graze.box];
-      const left = xs.filter(x => x >= lo + KNEE_CLEARANCE && x <= target.x - KNEE_CLEARANCE &&
-        x >= target.x - KNEE_CLEARANCE - DETOUR_REACH).sort((x, y) => y - x).slice(0, DETOUR_CHOICES);
-      const right = xs.filter(x => x <= hi - KNEE_CLEARANCE && x >= target.x + target.w + KNEE_CLEARANCE &&
-        x <= target.x + target.w + KNEE_CLEARANCE + DETOUR_REACH).sort((x, y) => x - y).slice(0, DETOUR_CHOICES);
-      for (const l of left) for (const h of right) for (const y of [target.y - KNEE_CLEARANCE, bottomOf(target) + KNEE_CLEARANCE]) {
-        if (y < top || y > bottom) continue;
-        const extra = Math.abs(a[1] - y) + Math.abs(b[1] - y) - Math.abs(a[1] - b[1]);
-        if (extra > DETOUR_TRAVEL) continue;
-        const x1 = a[0] < b[0] ? l : h, x2 = a[0] < b[0] ? h : l;
-        const pts: Pt[] = [a, [x1, a[1]], [x1, y], [x2, y], [x2, b[1]], b];
-        const ds = obstacles.map(o => routeDistance(pts, o)), cost = deficit(ds);
-        if (cost >= oldCost - 1e-9 || cost > best || (cost === best && extra >= travel)) continue;
-        if (!safeRoute(r, pts, ds, old, rec)) continue;
-        best = cost; travel = extra; chosen = pts;
+function horizontalChannels(lo: number, hi: number, obstacles: Box[], top: number, bottom: number): number[] {
+  const ys: number[] = [];
+  const minY = top - KNEE_CLEARANCE - KNEE_LANE;
+  const maxY = bottom + KNEE_CLEARANCE + KNEE_LANE;
+  const inSpan = obstacles.filter(o => o.x + o.w > lo && o.x < hi);
+  const bands = inSpan
+    .map(o => [o.y, bottomOf(o)] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const b of bands) {
+    const last = merged[merged.length - 1];
+    if (last && b[0] <= last[1]) last[1] = Math.max(last[1], b[1]);
+    else merged.push([b[0], b[1]]);
+  }
+  if (merged.length) {
+    ys.push(merged[0][0] - KNEE_CLEARANCE, merged[0][0] - KNEE_CLEARANCE - KNEE_LANE);
+    const last = merged[merged.length - 1][1];
+    ys.push(last + KNEE_CLEARANCE, last + KNEE_CLEARANCE + KNEE_LANE);
+    for (let i = 1; i < merged.length; i++) {
+      const a = merged[i - 1][1], b = merged[i][0];
+      if (b - a >= 2 * CLEARANCE) {
+        const mid = (a + b) / 2;
+        ys.push(mid);
+        if (a + KNEE_CLEARANCE <= b - CLEARANCE) ys.push(a + KNEE_CLEARANCE);
+        if (b - KNEE_CLEARANCE >= a + CLEARANCE) ys.push(b - KNEE_CLEARANCE);
       }
     }
-    r.pts = chosen;
+  }
+  for (const o of inSpan) {
+    ys.push(
+      o.y - KNEE_CLEARANCE,
+      o.y - KNEE_CLEARANCE - KNEE_LANE,
+      bottomOf(o) + KNEE_CLEARANCE,
+      bottomOf(o) + KNEE_CLEARANCE + KNEE_LANE,
+    );
+  }
+  return dedupeCoords(ys.filter(y => y >= minY && y <= maxY));
+}
+
+function dedupeCoords(values: number[]): number[] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const v of sorted) {
+    if (!out.length || v - out[out.length - 1] >= 1) out.push(v);
+  }
+  return out;
+}
+
+function assignClearLanes(rec: Route[], boxes: Record<string, Box>): void {
+  const allBoxes = Object.values(boxes);
+  if (!allBoxes.length) return;
+  const top = Math.min(...allBoxes.map(b => b.y));
+  const bottom = Math.max(...allBoxes.map(bottomOf));
+
+  for (let pass = 0; pass < 2; pass++) {
+    let moved = false;
+    for (const r of rec) {
+      if (r.back || r.via?.length || r.e.bend === 'straight' ||
+          (r.pts.length !== 2 && r.pts.length !== 4) ||
+          (r.sa !== 'left' && r.sa !== 'right')) continue;
+      const obstacles = Object.entries(boxes).filter(([id]) => id !== r.e.from && id !== r.e.to).map(([, b]) => b);
+      const distances = (pts: Pt[]): number[] => obstacles.map(b => routeDistance(pts, b));
+      const old = distances(r.pts);
+      if (!old.some(d => d < CLEARANCE)) continue;
+      if (!grazingArrows({ boxes, planned: [r] }).length) continue;
+
+      const a = r.pts[0], b = r.pts[r.pts.length - 1];
+      const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
+      const forward = a[0] < b[0];
+      const defaultKnee = r.pts.length === 4 ? r.pts[1][0] : a[0] + (b[0] - a[0]) * KNEE;
+      const oldBuriedSet = new Set(buriedArrows({ boxes, planned: [r] }).map(x => x.box));
+      const obsIds = Object.keys(boxes).filter(id => id !== r.e.from && id !== r.e.to);
+      /* Primary objective: eliminate every graze (grazeDeficit -> 0).
+         Secondary objective: also clear any already-buried boxes (totalDeficit)
+         without ever trading a buried box for a new graze. */
+      const score = (ds: number[]): [number, number] => {
+        let graze = 0, total = 0;
+        for (let i = 0; i < ds.length; i++) {
+          if (ds[i] >= CLEARANCE) continue;
+          const d = CLEARANCE - ds[i];
+          total += d;
+          if (!(ds[i] === 0 && oldBuriedSet.has(obsIds[i]))) graze += d;
+        }
+        return [graze, total];
+      };
+      const [oldGraze, oldTotal] = score(old);
+      const oldBuried = oldBuriedSet.size;
+      const xs = verticalLanes(lo, hi, obstacles);
+      const better = (g: number, t: number, bg: number, bt: number): boolean =>
+        g < bg - 1e-9 || (Math.abs(g - bg) <= 1e-9 && t < bt - 1e-9);
+      const same = (g: number, t: number, bg: number, bt: number): boolean =>
+        Math.abs(g - bg) <= 1e-9 && Math.abs(t - bt) <= 1e-9;
+
+      // 1. Single-knee vertical lanes across the open gutters.
+      let best1G = oldGraze, best1T = oldTotal, best1Move = Infinity, chosen1: Pt[] | null = null;
+      if (Math.abs(a[1] - b[1]) >= 2) {
+        for (const x of xs) {
+          const pts: Pt[] = [a, [x, a[1]], [x, b[1]], b];
+          const ds = distances(pts);
+          const [g, t] = score(ds);
+          const move = Math.abs(x - defaultKnee);
+          if (!better(g, t, oldGraze, oldTotal)) continue;
+          if (!better(g, t, best1G, best1T) && !(same(g, t, best1G, best1T) && move < best1Move)) continue;
+          if (!safeRoute(r, pts, ds, old, oldBuried, rec, boxes)) continue;
+          best1G = g; best1T = t; best1Move = move; chosen1 = pts;
+        }
+      }
+      if (chosen1 && best1G <= 1e-9 && best1T <= 1e-9) {
+        r.pts = chosen1;
+        moved = true;
+        continue;
+      }
+
+      // 2. Two-knee horizontal channels across the intervening columns.
+      // Only add two extra bends when they either eliminate every graze or
+      // strictly reduce the graze deficit below what a single knee achieved.
+      const ys = horizontalChannels(lo, hi, obstacles, top, bottom);
+      const innerXs = xs.filter(x => x >= lo + KNEE_CLEARANCE && x <= hi - KNEE_CLEARANCE);
+      let best2G = best1G, best2T = best1T, best2Out = 2, best2Travel = Infinity, best2Span = Infinity, chosen2: Pt[] | null = null;
+      for (const y of ys) {
+        if (Math.abs(a[1] - y) < 1 || Math.abs(b[1] - y) < 1) continue;
+        const extra = Math.abs(a[1] - y) + Math.abs(b[1] - y) - Math.abs(a[1] - b[1]);
+        if (extra > DETOUR_TRAVEL) continue;
+        const out = y < top || y > bottom ? 1 : 0;
+        for (let i = 0; i < innerXs.length; i++) {
+          const l = innerXs[i];
+          for (let j = i + 1; j < innerXs.length; j++) {
+            const h = innerXs[j];
+            if (h - l < KNEE_CLEARANCE) continue;
+            const x1 = forward ? l : h, x2 = forward ? h : l;
+            const pts: Pt[] = [a, [x1, a[1]], [x1, y], [x2, y], [x2, b[1]], b];
+            const ds = distances(pts);
+            const [g, t] = score(ds);
+            if (g > 1e-9 && g >= best1G - 1e-9) continue;
+            if (!better(g, t, best1G, best1T)) continue;
+            const span = h - l;
+            if (!better(g, t, best2G, best2T) && !(same(g, t, best2G, best2T) &&
+                (out < best2Out || (out === best2Out && (extra < best2Travel || (extra === best2Travel && span < best2Span)))))) continue;
+            if (!safeRoute(r, pts, ds, old, oldBuried, rec, boxes)) continue;
+            best2G = g; best2T = t; best2Out = out; best2Travel = extra; best2Span = span; chosen2 = pts;
+          }
+        }
+      }
+
+      if (chosen2) {
+        r.pts = chosen2;
+        moved = true;
+      } else if (chosen1) {
+        r.pts = chosen1;
+        moved = true;
+      }
+    }
+    if (!moved) break;
   }
 }
 
-/* Both searches keep the same safety contract against boxes and other lines. */
-function safeRoute(r: Route, pts: Pt[], ds: number[], old: number[], rec: Route[]): boolean {
+/* Safety contract against boxes and other lines. */
+function safeRoute(r: Route, pts: Pt[], ds: number[], old: number[], oldBuried: number, rec: Route[], boxes: Record<string, Box>): boolean {
   if (ds.some((d, i) => (d === 0 && old[i] > 0) || (d < CLEARANCE && old[i] >= CLEARANCE))) return false;
   const candidate = { ...r, pts };
+  if (ds.some(d => d === 0) && buriedArrows({ boxes, planned: [candidate] }).length > oldBuried) return false;
   return !rec.some(other => other !== r &&
     (crossings([candidate, other]) > crossings([r, other]) ||
      (overlapping(pts, other.pts) && !overlapping(r.pts, other.pts))));

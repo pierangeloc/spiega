@@ -45,16 +45,52 @@ const stuck = planEdges([{ from: 'a', to: 'b' }], blocked);
 assert.deepEqual(grazingArrows({ boxes: blocked, planned: stuck }), []);
 assert.deepEqual(buriedArrows({ boxes: blocked, planned: stuck }), []);
 
-// The only clear knee would cross this short vertical line between c and d.
-// The two end boxes themselves are clear of both candidate horizontal runs.
+// A short vertical line blocks the single knee, so the router takes a clear
+// two-knee channel around it instead of creating a crossing.
 const crossed = { ...boxes,
   c: { x: 300, y: 200, w: 40, h: 10, col: 1 },
   d: { x: 300, y: 248, w: 40, h: 10, col: 1 },
 };
-const guarded = planEdges([{ from: 'a', to: 'b' }, { from: 'c', to: 'd' }], crossed);
-assert.deepEqual(grazingArrows({ boxes: crossed, planned: guarded }).map(g => g.box), ['middle']);
+const aroundLine = planEdges([{ from: 'a', to: 'b' }, { from: 'c', to: 'd' }], crossed);
+assert.deepEqual(grazingArrows({ boxes: crossed, planned: aroundLine }), []);
+assert.equal(crossings(aroundLine), 0, 'a channel around the blocker adds no crossing');
+assert.deepEqual(buriedArrows({ boxes: crossed, planned: aroundLine }), []);
+
+// When vertical lines above and below block every clear lane, safety still wins
+// over clearance: the graze is kept rather than introducing a line crossing.
+const walled = { ...boxes,
+  c: { x: 300, y: 200, w: 40, h: 10, col: 1 },
+  d: { x: 300, y: 400, w: 40, h: 10, col: 1 },
+  e: { x: 300, y: 0, w: 40, h: 10, col: 1 },
+  f: { x: 300, y: 106, w: 40, h: 10, col: 1 },
+};
+const guarded = planEdges([{ from: 'a', to: 'b' }, { from: 'c', to: 'd' }, { from: 'e', to: 'f' }], walled);
+assert.deepEqual(grazingArrows({ boxes: walled, planned: guarded }).map(g => g.box), ['middle']);
 assert.equal(crossings(guarded), 0, 'a graze is not fixed by creating a line crossing');
-assert.deepEqual(buriedArrows({ boxes: crossed, planned: guarded }), []);
+assert.deepEqual(buriedArrows({ boxes: walled, planned: guarded }), []);
+
+// An automatic straight line (level endpoints, not authored straight) still
+// routes around an unrelated box it grazes.
+const autoStraight = {
+  a: { x: 64, y: 103, w: 147, h: 66, col: 0 },
+  m: { x: 387, y: 54, w: 130, h: 73, col: 1 },
+  b: { x: 700, y: 103, w: 125, h: 66, col: 2 },
+};
+const detouredStraight = planEdges([{ from: 'a', to: 'b' }], autoStraight);
+assert.deepEqual(grazingArrows({ boxes: autoStraight, planned: detouredStraight }), []);
+assert.deepEqual(buriedArrows({ boxes: autoStraight, planned: detouredStraight }), []);
+
+// A two-column skip where both intervening boxes sit in the path: one
+// horizontal channel spans both columns instead of dropping back into the second.
+const twoCols = {
+  a: { x: 69, y: 68, w: 148, h: 75, col: 0 },
+  m1: { x: 394, y: 85, w: 139, h: 60, col: 1 },
+  m2: { x: 713, y: 84, w: 130, h: 71, col: 2 },
+  b: { x: 1026, y: 47, w: 139, h: 68, col: 3 },
+};
+const spanned = planEdges([{ from: 'a', to: 'b' }], twoCols);
+assert.deepEqual(grazingArrows({ boxes: twoCols, planned: spanned }), []);
+assert.deepEqual(buriedArrows({ boxes: twoCols, planned: spanned }), []);
 
 // An explicit straight route belongs to its author, not this knee selector.
 const straight = planEdges([{ from: 'a', to: 'b', bend: 'straight' }], boxes);
