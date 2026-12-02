@@ -416,7 +416,7 @@
     padding:2px 5px;cursor:pointer;border-radius:6px;
   }
   .code-peek-close:hover{color:var(--ink);background:var(--soft)}
-  .code-peek-body{overflow:auto;flex:1;background:var(--panel)}
+  .code-peek-body{overflow:auto;flex:1;min-height:0;background:var(--panel);overscroll-behavior:contain}
   .code-peek-pre{margin:0;padding:8px 0;font:12.5px/1.55 var(--mono);color:var(--ink);tab-size:2}
   .code-peek-pre code{display:block;min-width:max-content}
   .code-line{display:flex;padding:0 12px 0 0;border-left:3px solid transparent}

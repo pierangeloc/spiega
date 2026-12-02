@@ -68,6 +68,7 @@ export function Stage({ model, dispatch }: {
     const el = stage.current;
     if (!el) return;
     const wheel = (e: WheelEvent): void => {
+      if ((e.target as Element | null)?.closest?.('.code-peek')) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
       dispatch({ type: 'zoom', factor: 1 - e.deltaY * .0016, origin: { x: e.clientX - r.left, y: e.clientY - r.top } });
@@ -154,7 +155,7 @@ export function Stage({ model, dispatch }: {
         drag.current = null;
       }}
       onPointerCancel={() => { drag.current = null; }}
-      onDoubleClick={e => { if (!(e.target as Element).closest('.tools')) dispatch({ type: 'fit', smooth: true }); }}>
+      onDoubleClick={e => { if (!(e.target as Element).closest('.tools, .code-peek')) dispatch({ type: 'fit', smooth: true }); }}>
       <div
         className="pan"
         id="pan"
