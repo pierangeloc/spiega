@@ -188,9 +188,9 @@ export function Stage({ model, dispatch }: {
             );
           }) : null}
         {drawing && surface ? surface.nodes
-          .filter(n => n.ref && drawing.boxes[n.id])
+          .filter(n => n.ref && drawing.refs.has(`node:${n.id}`))
           .map(n => {
-            const box = drawing.boxes[n.id];
+            const placed = drawing.refs.get(`node:${n.id}`)!;
             const ref = n.ref!;
             const dim = drawing.svg.includes(`data-node="${n.id}" data-dim="1"`);
             const active = model.codePeek?.ref === ref;
@@ -202,8 +202,8 @@ export function Stage({ model, dispatch }: {
                 data-ref-node={n.id}
                 title={`Peek ${ref.file}`}
                 style={{
-                  left: `${drawing.offset.x + box.x + box.w - 4}px`,
-                  top: `${drawing.offset.y + box.y + box.h - 2}px`,
+                  left: `${drawing.offset.x + placed.at[0]}px`,
+                  top: `${drawing.offset.y + placed.at[1]}px`,
                 }}
                 onClick={e => {
                   e.stopPropagation();
@@ -218,21 +218,9 @@ export function Stage({ model, dispatch }: {
           .filter(e => e.ref)
           .map(e => {
             const key = `${e.from}>${e.to}`;
+            const placed = drawing.refs.get(`edge:${key}`);
+            if (!placed) return null;
             const ref = e.ref!;
-            const tag = drawing.tags.get(key);
-            const route = drawing.planned.find(r => r.key === key);
-            let px: number | null = null;
-            let py: number | null = null;
-            if (tag) {
-              px = tag.at[0];
-              py = tag.at[1] + tag.h / 2 + 10;
-            } else if (route && route.pts.length >= 2) {
-              const mid = route.pts[Math.floor(route.pts.length / 2)];
-              const prev = route.pts[Math.floor(route.pts.length / 2) - 1];
-              px = (prev[0] + mid[0]) / 2;
-              py = (prev[1] + mid[1]) / 2 + 12;
-            }
-            if (px == null || py == null) return null;
             const active = model.codePeek?.ref === ref;
             return (
               <button
@@ -242,8 +230,8 @@ export function Stage({ model, dispatch }: {
                 data-ref-edge={key}
                 title={`Peek ${ref.file}`}
                 style={{
-                  left: `${drawing.offset.x + px}px`,
-                  top: `${drawing.offset.y + py}px`,
+                  left: `${drawing.offset.x + placed.at[0]}px`,
+                  top: `${drawing.offset.y + placed.at[1]}px`,
                 }}
                 onClick={ev => {
                   ev.stopPropagation();

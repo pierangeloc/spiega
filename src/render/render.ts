@@ -214,11 +214,12 @@ export function renderSVG(
     .filter(b => b.shapes.length)
     .map(b => ({ ...b, names: pieceNames(b.label, b.shapes) }));
   const hopsFor = (r: { e: Edge, key: string }) => hopsOf(r, steps, active ?? null, stepFor);
-  const { tags, tabs, callouts: calls } = planFloating({
-    planned, boxes, callouts: spec.callouts, boundaries, stepFor, hopsFor });
+  const { tags, tabs, callouts: calls, refs } = planFloating({
+    planned, boxes, nodes, callouts: spec.callouts, boundaries, stepFor, hopsFor });
   const floats = [...calls.map(p => p.box),
     ...[...tags.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),
-    ...[...tabs.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h }))];
+    ...[...tabs.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),
+    ...[...refs.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h }))];
   let padL = 0, padT = 0, extraR = 0, extraB = 0;
   for (const b of floats) {
     padL = Math.max(padL, -(b.x - 10));
@@ -301,7 +302,7 @@ export function renderSVG(
      caller aiming a camera at a box needs both. */
   const offset = { x: margin + padL, y: margin + padT };
 
-  return { svg, width: W, height: H, boxes, offset, place, steps, stepOf, planned, tags, tabs, callouts: calls };
+  return { svg, width: W, height: H, boxes, offset, place, steps, stepOf, planned, tags, tabs, callouts: calls, refs };
 }
 
 export { edgeKey };

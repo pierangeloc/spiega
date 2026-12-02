@@ -16,6 +16,7 @@ import { createServer } from '../src/board/server.js';
 import { exportHTML } from '../src/board/export.js';
 import { restoreBoard } from '../src/board/log.js';
 import { emptyBoard, applyOps } from '../src/board/state.js';
+import { renderSVG } from '../src/render/render.js';
 import { createStore, init, update } from '../packages/board/src/index.js';
 import { renderBoard } from '../support/board-view.js';
 
@@ -276,6 +277,40 @@ await test('restoreBoard backfills missing snippets for saved ops', () => {
     assert.equal(board.nodes[0].ref?._snippet?.lines.length, 3);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await test('ref pills avoid overlapping edge tags and node boxes', () => {
+  const board = emptyBoard();
+  applyOps(board, [
+    { op: 'node', id: 'contr', label: 'contractors-api', kind: 'service' },
+    { op: 'node', id: 'inv', label: 'invoices-api', kind: 'service' },
+    { op: 'edge', from: 'contr', to: 'inv', label: 'putInvoice', step: 1 },
+    { op: 'edge', from: 'contr', to: 'inv', label: 'GET .../invoice-numbers-already-used', step: 2 },
+    {
+      op: 'edge',
+      from: 'contr',
+      to: 'inv',
+      label: 'storeInvoiceRunLogs',
+      step: 4,
+      ref: { file: 'InvoiceNumbersAlreadyUsedProblems.scala', lines: [21, 27] },
+    },
+    { op: 'step', edge: 'contr>inv', step: 'put' },
+    { op: 'step', edge: 'contr>inv', step: 'get' },
+    { op: 'step', edge: 'contr>inv', step: 'logs' },
+  ]);
+  const drawn = renderSVG(board, { hand: false });
+  const placed = drawn.refs.get('edge:contr>inv');
+  assert.ok(placed, 'edge ref pill is placed');
+  const pillRect = { x: placed.at[0] - placed.w / 2, y: placed.at[1] - placed.h / 2, w: placed.w, h: placed.h };
+  const overlaps = (a, b) =>
+    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  for (const tag of drawn.tags.values()) {
+    const tagRect = { x: tag.at[0] - tag.w / 2, y: tag.at[1] - tag.h / 2, w: tag.w, h: tag.h };
+    assert.ok(!overlaps(pillRect, tagRect), `ref pill must not overlap tag "${tag.key}"`);
+  }
+  for (const [id, box] of Object.entries(drawn.boxes)) {
+    assert.ok(!overlaps(pillRect, box), `ref pill must not overlap node "${id}"`);
   }
 });
 

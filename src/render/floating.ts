@@ -49,7 +49,7 @@ import { calloutCandidates, onEdges, leaderNear, target, TEXT_PAD, DOT } from '.
 import { tabSize, pillSize, tagLines } from './ink.js';
 import { CASCADE, TICK_STEP, TICK_INSET, TICK_GAP, STACK_PAD, HOP_END } from './layout.js';
 import type { Box } from './layout.js';
-import type { Callout, Edge } from '@spiega/core';
+import type { Callout, CodeRef, Edge, Node } from '@spiega/core';
 
 type Rect = { x: number, y: number, w: number, h: number };
 /* An edge as planEdges routed it: the fields this pass reads. */
@@ -310,21 +310,37 @@ function cheapest(spots: number[][], costOf: (at: number[], low: number) => numb
   return best;
 }
 
+export function formatRefPillText(ref: CodeRef): string {
+  const parts = ref.file.split(/[\\/]/);
+  const base = parts[parts.length - 1] || ref.file;
+  const start = ref.lines ? ref.lines[0] : ref.line;
+  const end = ref.lines ? ref.lines[1] : ref.line;
+  if (start == null) return base;
+  return end != null && end !== start ? `${base}:${start}\u2013${end}` : `${base}:${start}`;
+}
+
+function refPillSize(ref: CodeRef): { w: number, h: number } {
+  const text = formatRefPillText(ref);
+  // 10px monospace (~6.3px/char) + 14px horizontal padding + 2px border + small breathing room.
+  return { w: Math.ceil(text.length * 6.3 + 20), h: 20 };
+}
+
 /* The pass. `planned` is what planEdges routed; `stepFor` says which number
    rides on an edge's tag, since the tag is as wide as the number and the words
    together. `hopsFor` is the tags an arrow carries, for the arrow that carries
    more than one (#113); each is placed on its own, against the others like
    anything else. Returns where every tag sits, keyed as the hop is, where
-   every boundary's tab sits, and every callout placement in the shape
-   drawCallout takes. */
-export function planFloating({ planned, boxes, callouts = [], boundaries = [], stepFor = () => null, hopsFor }: {
+   every boundary's tab sits, every callout placement in the shape drawCallout
+   takes, and every code-reference pill placement. */
+export function planFloating({ planned, boxes, nodes = [], callouts = [], boundaries = [], stepFor = () => null, hopsFor }: {
   planned: Route[],
   boxes: Record<string, Box>,
+  nodes?: Node[],
   callouts?: Callout[],
   boundaries?: Boundary[],
   stepFor?: (r: Route) => number | null,
   hopsFor?: (r: Route) => Hop[],
-}): { tags: Map<string, PlacedTag>, tabs: Map<string, PlacedTag>, callouts: CalloutPlace[] } {
+}): { tags: Map<string, PlacedTag>, tabs: Map<string, PlacedTag>, callouts: CalloutPlace[], refs: Map<string, PlacedTag> } {
   const obs = obstacles(boxes, planned);
   /* A callout on an edge lands its ball on the line at a point fixed by the
      route, whichever side its words go, so that point is known before any tag
@@ -463,5 +479,100 @@ export function planFloating({ planned, boxes, callouts = [], boundaries = [], s
     obs.solids.push({ what: `callout ${c.id || ''}`, rect: grow(best.box, PAD / 2), float: true });
   }
 
-  return { tags, tabs, callouts: calls };
+  /* Code-reference pills (#233) float last against every box, tab, tag,
+     callout, wire, and previously placed ref pill so a long filename never
+     covers another label on the drawing. Boards without refs do zero work. */
+  const refs = new Map<string, PlacedTag>();
+  const placeRef = (key: string, ref: CodeRef, spots: number[][], anchor: number[]): void => {
+    const { w, h } = refPillSize(ref);
+    const rect = (at: number[]): Rect => ({ x: at[0] - w / 2, y: at[1] - h / 2, w, h });
+    const at = cheapest(spots, (cand, low) => {
+      const box = rect(cand);
+      let c = solidCost(grow(box, PAD / 2), obs.solids);
+      if (c >= low) return c;
+      for (const wire of obs.wires) if (wireCuts(wire.pts, grow(box, -1))) c += WIRE;
+      return c + Math.hypot(cand[0] - anchor[0], cand[1] - anchor[1]) * 0.1;
+    });
+    refs.set(key, { key, at, w, h });
+    obs.solids.push({ what: `ref ${key}`, rect: grow(rect(at), PAD / 2), float: true });
+  };
+
+  for (const n of nodes) {
+    if (!n.ref) continue;
+    const box = boxes[n.id];
+    if (!box) continue;
+    const { w, h } = refPillSize(n.ref);
+    const belowY = box.y + box.h + h / 2 + 4;
+    const aboveY = box.y - h / 2 - 4;
+    const rightX = box.x + box.w - w / 2;
+    const midX = box.x + box.w / 2;
+    const leftX = box.x + w / 2;
+    const spots: number[][] = [
+      [rightX, belowY],
+      [midX, belowY],
+      [leftX, belowY],
+      [rightX, aboveY],
+      [midX, aboveY],
+      [leftX, aboveY],
+      [rightX, belowY + h + 6],
+      [midX, belowY + h + 6],
+      [rightX, aboveY - h - 6],
+      [midX, aboveY - h - 6],
+      [box.x + box.w + w / 2 + 6, box.y + box.h - h / 2],
+      [box.x - w / 2 - 6, box.y + box.h - h / 2],
+    ];
+    placeRef(`node:${n.id}`, n.ref, spots, [rightX, belowY]);
+  }
+
+  for (const r of planned) {
+    if (!r.e.ref) continue;
+    const { w, h } = refPillSize(r.e.ref);
+    const tag = tags.get(r.key);
+    let ax: number, ay: number, tw = 0, th = 0;
+    if (tag) {
+      ax = tag.at[0]; ay = tag.at[1]; tw = tag.w; th = tag.h;
+    } else if (r.pts.length >= 2) {
+      const mid = r.pts[Math.floor(r.pts.length / 2)];
+      const prev = r.pts[Math.floor(r.pts.length / 2) - 1];
+      ax = (prev[0] + mid[0]) / 2;
+      ay = (prev[1] + mid[1]) / 2;
+    } else {
+      continue;
+    }
+    const stepY = h + 6;
+    const above = ay - th / 2 - h / 2 - 4;
+    const below = ay + th / 2 + h / 2 + 4;
+    const spots: number[][] = [
+      [ax, above],
+      [ax, below],
+      [ax + tw / 2 + w / 2 + 6, ay],
+      [ax - tw / 2 - w / 2 - 6, ay],
+    ];
+    for (let ring = 1; ring <= 3; ring++) {
+      const dx = Math.max(48, w / 2) * ring * 0.6;
+      spots.push(
+        [ax, above - stepY * ring],
+        [ax, below + stepY * ring],
+        [ax + dx, above],
+        [ax - dx, above],
+        [ax + dx, below],
+        [ax - dx, below],
+        [ax + dx, above - stepY * ring],
+        [ax - dx, above - stepY * ring],
+        [ax + dx, below + stepY * ring],
+        [ax - dx, below + stepY * ring],
+      );
+    }
+    if (r.pts.length >= 2) {
+      for (const frac of [0.25, 0.5, 0.75]) {
+        const idx = Math.min(r.pts.length - 1, Math.max(1, Math.floor(r.pts.length * frac)));
+        const mx = (r.pts[idx - 1][0] + r.pts[idx][0]) / 2;
+        const my = (r.pts[idx - 1][1] + r.pts[idx][1]) / 2;
+        spots.push([mx, my + h / 2 + 6], [mx, my - h / 2 - 6]);
+      }
+    }
+    placeRef(`edge:${r.key}`, r.e.ref, spots, [ax, ay]);
+  }
+
+  return { tags, tabs, callouts: calls, refs };
 }
