@@ -602,6 +602,52 @@ test('KaTeX renders \\frac, \\int, \\sum, \\vec identically on the board and inl
   assert.ok(displayMatch && displayMatch[1].includes('katex-display'), '$$...$$ renders display-mode KaTeX');
 });
 
+test('transcript unescapes markdown punctuation in prose without touching code or math (D1)', () => {
+  const ops = [
+    { op: 'node', id: 'a', label: 'A' },
+    { op: 'say', text: 'Header `access-control-allow-origin: \\*` vs prose access-control-allow-origin: \\*, foo\\_bar, and \\$5 to \\$10 with **bold**.' },
+  ];
+  const html = renderBoard(createFixtureStore({ ops, init: { exported: true } }));
+  assert.ok(html.includes('<code>access-control-allow-origin: \\*</code>'), 'code spans keep literal backslashes');
+  assert.ok(html.includes('prose access-control-allow-origin: *, foo_bar, and $5 to $10 with <b>bold</b>.'),
+    'markdown escapes unescape cleanly in prose');
+});
+
+test('consecutive transcript lines on the same step share one step header (D5)', () => {
+  const ops = [
+    { op: 'node', id: 'a', label: 'A' },
+    { op: 'node', id: 'b', label: 'B' },
+    { op: 'edge', from: 'a', to: 'b', label: 'call' },
+    { op: 'step', edge: 'a>b', step: 'A calls B' },
+    { op: 'say', text: 'First line of step 1.', step: 1 },
+    { op: 'say', text: 'Second line of step 1.', step: 1 },
+    { op: 'say', text: 'Interlude without a step.' },
+    { op: 'say', text: 'Back to step 1.', step: 1 },
+  ];
+  const html = renderBoard(createFixtureStore({ ops, init: { exported: true } }));
+  assert.equal(count(html, '<span class="tag">step 1</span>'), 2,
+    'second consecutive line drops the duplicate tag; returning after an untagged line restores it');
+  assert.equal(count(html, 'data-step="0"'), 3, 'every line still keeps its step binding for click-to-walk');
+});
+
+test('unnamed chapters derive a readable title and map titles wrap (D3, D4)', () => {
+  const ops = [
+    { op: 'node', id: 'a', label: 'A' },
+    { op: 'say', text: 'Requests enter through the edge gateway first.' },
+    { op: 'chapter', title: '' },
+    { op: 'node', id: 'b', label: 'B' },
+    { op: 'chapter', title: 'A deliberately long sentence-case chapter title that should wrap onto two lines' },
+    { op: 'node', id: 'c', label: 'C' },
+  ];
+  const store = createFixtureStore({ ops, init: { exported: true } });
+  store.dispatch({ type: 'openMap' });
+  const html = renderBoard(store);
+  assert.ok(!html.includes('>untitled<'), 'no chapter card or tab falls back to raw "untitled"');
+  assert.ok(html.includes('Requests enter through the edge gateway…'), 'first chapter derives its title from its opening line');
+  assert.ok(html.includes('>Chapter 2<'), 'silent unnamed chapter falls back to "Chapter N"');
+  assert.match(page(), /\.mapcard \.t\{[^}]*-webkit-line-clamp:2/s, 'map card titles wrap to two lines instead of nowrap');
+});
+
 test('the page reaches no dagre', () => {
   assert.ok(!page().includes('dagre'));
 });

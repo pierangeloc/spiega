@@ -14,9 +14,16 @@ import { PAPER, PANEL, INK, MUTED, RULE, SOFT, ACCENT, MONO, paperTexture } from
 import type { Board } from './state.js';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const mdish = (s: unknown): string => esc(s)
-  .replace(/`([^`]+)`/g, '<code>$1</code>')
-  .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const mdish = (s: unknown): string => String(s ?? '')
+  .split(/(`[^`]+`)/g)
+  .map(part => part.startsWith('`') && part.endsWith('`')
+    ? `<code>${esc(part.slice(1, -1))}</code>`
+    : esc(part).replace(
+      /\\([*_~$[\]`\\])|\*\*([^*]+)\*\*/g,
+      (_m, escaped: string | undefined, bold: string | undefined) =>
+        escaped !== undefined ? escaped : `<b>${bold ?? ''}</b>`,
+    ))
+  .join('');
 
 /* The icon, inlined rather than linked: a snapshot is one file you can mail,
    and a <link> to the server would make it stop being that the moment the
@@ -67,8 +74,10 @@ export function snapshotHTML(board: Board, { active = null, title = null }: Snap
   const said = (board.transcript || []).map((t, i) => {
     const { step: sn, state } = states[i];
     const cls = state === 'idle' || state === 'free' ? '' : ` class="${state}"`;
-    const head = phases.has(i) ? `<li class="phase">${mdish(phases.get(i))}</li>` : '';
-    return head + `<li${cls}>${sn == null ? '' : `<span class="tag">step ${sn + 1}</span>`}${mdish(t.text)}</li>`;
+    const hasPhase = phases.has(i);
+    const head = hasPhase ? `<li class="phase">${mdish(phases.get(i))}</li>` : '';
+    const showTag = sn != null && (hasPhase || i === 0 || states[i - 1]?.step !== sn);
+    return head + `<li${cls}>${showTag ? `<span class="tag">step ${sn + 1}</span>` : ''}${mdish(t.text)}</li>`;
   }).join('');
   const flow = (steps || []).map((s, i) =>
     `<li${i === step ? ' class="on"' : ''}><span class="n">${s._n ?? '·'}</span>${esc(s.step || s.edge || '')}</li>`).join('');
