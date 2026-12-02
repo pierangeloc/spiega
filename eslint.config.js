@@ -124,7 +124,7 @@ export default [
     // read files and start processes: the export reads the page and its modules
     // off disk, the snapshot inlines the icon, and open runs the window Effects
     // in packages/server/src/window.ts, which start a browser.
-    files: ['src/board/settle.ts', 'src/board/log.ts', 'src/board/server.ts', 'src/board/export.ts', 'src/board/open.ts', 'src/board/snapshot.ts'],
+    files: ['src/board/settle.ts', 'src/board/log.ts', 'src/board/server.ts', 'src/board/export.ts', 'src/board/open.ts', 'src/board/snapshot.ts', 'src/board/code-ref.ts'],
     rules: { ...nodeSide, '@typescript-eslint/no-restricted-imports': 'off' },
   },
   {

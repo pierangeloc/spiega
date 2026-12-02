@@ -82,6 +82,44 @@ export const KINDS = ['service', 'gateway', 'datastore', 'queue', 'cache', 'clie
    table and this file are the same document said twice and a reader will have
    one of them open beside the other. */
 
+/* A structured code reference on a node, note, or edge (#233).
+   Agents send `file` and optionally `lines: [start, end]` or `line`. The
+   server captures the referenced lines (plus a few lines of context) from the
+   local working tree at draw time, highlights them once on Node, and attaches
+   the result under `_snippet`. The leading underscore hides `_snippet` from
+   the MCP tool schema (tools/op-schema.js) while letting logs, replays and
+   offline exports carry it cleanly. */
+const TokenRun = Schema.Struct({
+  t: Schema.String,
+  c: Schema.optionalKey(Schema.String),
+});
+
+const CodeLine = Schema.Struct({
+  n: Schema.Finite,
+  runs: Schema.Array(TokenRun),
+});
+
+export const CodeSnippet = Schema.Struct({
+  lang: Schema.String,
+  start: Schema.Finite,
+  end: Schema.Finite,
+  lines: Schema.Array(CodeLine),
+  url: Schema.optionalKey(Schema.String),
+});
+
+export const CodeRef = Schema.Struct({
+  file: Schema.String.annotate({ description: 'path to the source file, relative to the workspace root' }),
+  lines: Schema.optionalKey(Schema.Tuple([Schema.Finite, Schema.Finite]).annotate({
+    description: '1-based inclusive [start, end] line range',
+  })),
+  line: Schema.optionalKey(Schema.Finite.annotate({
+    description: 'single 1-based line number (shorthand for lines: [n, n])',
+  })),
+  _snippet: Schema.optionalKey(CodeSnippet),
+}).annotate({
+  description: 'optional code reference rendered as a clickable pill that opens a syntax-highlighted source peek',
+});
+
 const NodeFields = {
   id: str,
   label: str,
@@ -109,6 +147,7 @@ const NodeFields = {
   depth: num,
   notch: Schema.optionalKey(Schema.String.annotate({ description: 'left or right' })),
   tint: str,
+  ref: Schema.optionalKey(CodeRef),
 };
 
 const NodeOp = Schema.Struct({ op: Schema.Literal('node'), ...NodeFields });
@@ -146,6 +185,7 @@ const EdgeOp = Schema.Struct({
   })),
   via: Schema.optionalKey(Waypoints),
   bend: Schema.optionalKey(Schema.String.annotate({ description: 'straight, to route it as drawn' })),
+  ref: Schema.optionalKey(CodeRef),
 });
 
 const BoundaryOp = Schema.Struct({

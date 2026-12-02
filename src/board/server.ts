@@ -105,6 +105,7 @@ export interface HeldBoard {
   events: BoardEvents | null;
   readonly started: number;
   log: OpLog | null;
+  cwd: string | null;
 }
 
 /* What a restore hands `hold`: the board, and enough about the file to append
@@ -134,9 +135,10 @@ export interface ServerOptions {
   name?: string;
   persist?: boolean;
   debounce?: number;
+  cwd?: string | null;
 }
 
-export function createServer({ board = null, name = DEFAULT_BOARD, persist = false, debounce = 100 }: ServerOptions = {}): BoardServer {
+export function createServer({ board = null, name = DEFAULT_BOARD, persist = false, debounce = 100, cwd = null }: ServerOptions = {}): BoardServer {
   const pkg = loadServerPkg();
 
   /* name -> { name, board, events, log }. Nothing else in the process is per
@@ -173,11 +175,14 @@ export function createServer({ board = null, name = DEFAULT_BOARD, persist = fal
     }
   };
 
-  const hold = (nm: string, b: Board | null = null): HeldBoard => {
+  const hold = (nm: string, b: Board | null = null, boardCwd: string | null = cwd): HeldBoard => {
     const held = boards.get(nm);
-    if (held) return held;
+    if (held) {
+      if (boardCwd && !held.cwd) held.cwd = boardCwd;
+      return held;
+    }
     const loaded: Loaded = b ? { board: b, lines: 0, tail: true } : load(nm);
-    const entry: HeldBoard = { name: nm, board: loaded.board, events: null, started: Date.now(), log: null };
+    const entry: HeldBoard = { name: nm, board: loaded.board, events: null, started: Date.now(), log: null, cwd: boardCwd };
     boards.set(nm, entry);
     if (persist && !loaded.unreadable) {
       try {
@@ -261,6 +266,7 @@ export function createServer({ board = null, name = DEFAULT_BOARD, persist = fal
     name: entry.name, board: entry.board, viewers: viewers(entry),
     get events() { return entry.events ??= pkg.createBoardEvents(); },
     get log() { return entry.log; },
+    get cwd() { return entry.cwd; },
   });
 
   const first = hold(name, board);
@@ -336,7 +342,7 @@ export function createServer({ board = null, name = DEFAULT_BOARD, persist = fal
       const asked = slug(want.name || DEFAULT_BOARD);
       const nm = want.owner ? freeName(asked, want.owner) : asked;
       const created = !boards.has(nm);
-      hold(nm);
+      hold(nm, null, want.cwd || null);
       const boardUrl = `${baseOf(req)}/b/${nm}`;
       /* Record the claim. assignName has already guaranteed this board is
          ours or free, so writing the owner cannot take one from a session

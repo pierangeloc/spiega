@@ -15,6 +15,7 @@
 import type {
   Board,
   Chapter,
+  CodeRef,
   LogEntry,
 } from '../../../../src/board/state.js';
 import type {
@@ -44,6 +45,11 @@ export type VoiceInfo = {
 export type Caption = {
   readonly text: string,
   readonly problem: boolean,
+};
+
+export type CodePeekState = {
+  readonly ref: CodeRef,
+  readonly label?: string,
 };
 
 /** Index into `board.chapters`, or `null` for the live chapter. */
@@ -118,7 +124,9 @@ export type Model = {
 
   readonly railOpen: boolean,
   readonly exportMenuOpen: boolean,
+  readonly exportStripSnippets: boolean,
   readonly legendOpen: boolean,
+  readonly codePeek: CodePeekState | null,
   readonly caption: Caption | null,
 };
 
@@ -203,9 +211,19 @@ export function init(options: InitOptions = {}): Model {
 
     railOpen: options.railOpen ?? true,
     exportMenuOpen: false,
+    exportStripSnippets: false,
     legendOpen: false,
+    codePeek: null,
     caption: null,
   };
+}
+
+/** True when any node or edge on the board (or its chapters) carries a captured source snippet. */
+export function hasCodeSnippets(board: Board | null): boolean {
+  if (!board) return false;
+  const check = (s: { nodes: readonly { ref?: CodeRef }[], edges: readonly { ref?: CodeRef }[] }) =>
+    s.nodes.some(n => n.ref?._snippet !== undefined) || s.edges.some(e => e.ref?._snippet !== undefined);
+  return check(board) || board.chapters.some(check);
 }
 
 /** The surface currently on screen, with its effective `active` step. */

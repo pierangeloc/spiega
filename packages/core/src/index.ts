@@ -18,6 +18,8 @@ export type {
   Boundary,
   Callout,
   Chapter,
+  CodeRef,
+  CodeSnippet,
   Edge,
   FlowStep,
   LogEntry,

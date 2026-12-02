@@ -125,6 +125,23 @@ You never place anything. Columns come from the edges: a node sits one column
 right of whatever points at it. Draw the node, then the edge into it, and it
 lands where it belongs. Nodes already on the board keep their lane.
 
+## Linking to source code
+
+When explaining a real codebase or PR, attach an optional `ref` to any `node`,
+`note`, or `edge` instead of writing `LINE 54` in plain text:
+
+```bash
+spiega draw '{"op":"node","id":"billing","label":"Billing","kind":"service",
+  "ref":{"file":"src/billing/Billing.scala","lines":[54,68]}}'
+```
+
+The server captures those lines (with context) from the local working tree at
+draw time, highlights them once on Node, and renders a clickable pill on the
+board (`Billing.scala:54–68`) that opens a syntax-highlighted source peek —
+with a commit-pinned "Open on GitHub" link when inside a git repo, and an
+export option to strip snippets before sharing outside the team. Use `line`
+for a single line or `lines: [start, end]` for a range.
+
 ## When the mathematics is the point
 
 Some explanations are an equation. Put it on the board as a `formula` node:
