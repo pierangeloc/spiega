@@ -383,24 +383,56 @@ function githubUrlFor(absFile: string, git: GitInfo, start: number, end: number)
 
 /* ---------- Local capture ---------- */
 
-function resolveSafeFile(file: string, baseDir: string, gitRoot: string | null): string | null {
+function realOrResolve(p: string): string {
+  const resolved = path.resolve(p);
+  try { return fs.realpathSync(resolved); } catch { return resolved; }
+}
+
+function isInsideRoot(root: string, candidate: string): boolean {
+  const rel = path.relative(realOrResolve(root), realOrResolve(candidate));
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  // Never read inside a repository's .git metadata directory.
+  const first = rel.split(path.sep)[0];
+  return first !== '.git';
+}
+
+function resolveSafeFile(
+  file: string,
+  baseDir: string,
+  baseGit: GitInfo,
+): { abs: string, git: GitInfo } | null {
   if (!file || file.includes('\0')) return null;
   const base = path.resolve(baseDir);
-  const candidate = path.isAbsolute(file) ? path.resolve(file) : path.resolve(base, file);
-  const allowedRoots = [base, ...(gitRoot ? [path.resolve(gitRoot)] : [])];
-  const inside = allowedRoots.some(root => {
-    const rel = path.relative(root, candidate);
-    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-  });
-  return inside ? candidate : null;
+  if (!path.isAbsolute(file)) {
+    const candidate = path.resolve(base, file);
+    const allowedRoots = [base, ...(baseGit.root ? [baseGit.root] : [])];
+    return allowedRoots.some(root => isInsideRoot(root, candidate))
+      ? { abs: candidate, git: baseGit }
+      : null;
+  }
+  const candidate = path.resolve(file);
+  const allowedRoots = [base, ...(baseGit.root ? [baseGit.root] : [])];
+  if (allowedRoots.some(root => isInsideRoot(root, candidate))) {
+    return { abs: candidate, git: baseGit };
+  }
+  /* An agent in a polyrepo session — or talking to a shared board daemon whose
+     own cwd is another repo — often passes an absolute path into a sibling git
+     checkout. Allow absolute paths that live inside a local git repository
+     (still refusing system files like /etc/passwd or ~/.ssh/*). */
+  const fileGit = readGitInfo(path.dirname(candidate));
+  if (fileGit.root && isInsideRoot(fileGit.root, candidate)) {
+    return { abs: candidate, git: fileGit };
+  }
+  return null;
 }
 
 export function captureCodeRef(ref: CodeRef, cwd: string | null): CodeRef {
   if (ref._snippet || !ref.file) return ref;
   const baseDir = cwd || process.cwd();
-  const git = readGitInfo(baseDir);
-  const abs = resolveSafeFile(ref.file, baseDir, git.root);
-  if (!abs) return ref;
+  const baseGit = readGitInfo(baseDir);
+  const resolved = resolveSafeFile(ref.file, baseDir, baseGit);
+  if (!resolved) return ref;
+  const { abs, git } = resolved;
 
   let text: string;
   try {
@@ -433,6 +465,19 @@ export function captureCodeRef(ref: CodeRef, cwd: string | null): CodeRef {
   const tokenized = tokenizeCode(slice, lang);
   const url = githubUrlFor(abs, git, start, end);
 
+  /* Store a repo-relative display path when an absolute path was passed so the
+     popover header shows the file instead of truncating /Users/<name>/... and
+     exports do not leak local home paths. */
+  let displayFile = ref.file;
+  if (path.isAbsolute(ref.file) && git.root) {
+    let realAbs = abs;
+    try { realAbs = fs.realpathSync(abs); } catch { /* keep abs */ }
+    const rel = path.relative(git.root, realAbs);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+      displayFile = rel.split(path.sep).join('/');
+    }
+  }
+
   const snippet: CodeSnippet = {
     lang,
     start,
@@ -441,7 +486,7 @@ export function captureCodeRef(ref: CodeRef, cwd: string | null): CodeRef {
     ...(url ? { url } : {}),
   };
 
-  return { ...ref, _snippet: snippet };
+  return { ...ref, file: displayFile, _snippet: snippet };
 }
 
 /* ---------- Op batch enrichment (zero overhead when no ref is present) ---------- */

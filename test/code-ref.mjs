@@ -103,6 +103,21 @@ await test('captureCodeRef reads local lines + context, pins GitHub URL, and blo
     const escaped = captureCodeRef({ file: '../../etc/passwd', line: 1 }, dir);
     assert.equal(escaped._snippet, undefined);
 
+    // Absolute path into another local git repo (polyrepo / shared daemon) is captured
+    // and normalized to a repo-relative path, while non-git system files stay refused.
+    const otherCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'spiega-ref-other-'));
+    try {
+      const crossRepo = captureCodeRef({ file: path.join(dir, 'src/demo.ts'), lines: [2, 4] }, otherCwd);
+      assert.ok(crossRepo._snippet, 'absolute path inside a local git checkout is captured');
+      assert.equal(crossRepo.file, 'src/demo.ts', 'absolute path is normalized relative to its git root');
+      assert.equal(crossRepo._snippet.url, `https://github.com/acme/billing/blob/${sha}/src/demo.ts#L2-L4`);
+
+      const systemFile = captureCodeRef({ file: '/etc/hosts', line: 1 }, otherCwd);
+      assert.equal(systemFile._snippet, undefined, 'absolute paths outside any git repo are still refused');
+    } finally {
+      fs.rmSync(otherCwd, { recursive: true, force: true });
+    }
+
     // Binary files are skipped cleanly
     const bin = captureCodeRef({ file: 'src/bin.dat', line: 1 }, dir);
     assert.equal(bin._snippet, undefined);
