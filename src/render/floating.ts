@@ -69,7 +69,7 @@ type Boundary = { id: string, label?: string, names?: (string | undefined)[], ti
 type Solid = { rect: Rect, what: string, float?: boolean, weight?: number };
 type Wire = { key: string, pts: number[][] };
 type Obstacles = { solids: Solid[], wires: Wire[] };
-type PlacedTag = { key: string, at: number[], w: number, h: number, tick?: { from: number[], to: number[] } };
+type PlacedTag = { key: string, at: number[], w: number, h: number, tick?: { from: number[], to: number[] }, gutter?: boolean };
 
 const SOLID = 1000;       // a word on a word, or a pill under a box
 const ARROW = 200;        // a pill over an arrowhead: the line is still there, which way it goes is not
@@ -372,7 +372,7 @@ export function planFloating({ planned, boxes, callouts = [], boundaries = [], s
     const A = r.pts[0], B = r.pts[r.pts.length - 1];
     return !!A && !!B && Math.abs(B[0] - A[0]) >= Math.abs(B[1] - A[1]) && A[0] !== B[0];
   };
-  type One = { r: Route, key: string, ideal: { at: number[], w: number, h: number, away: number } };
+  type One = { r: Route, key: string, ideal: { at: number[], w: number, h: number, away: number, gutter?: boolean } };
   type Stack = { r: Route, stack: Hop[], ideal: { at: number[] } };
   const items: (One | Stack)[] = planned
     .flatMap((r): (One | Stack)[] => {
@@ -391,6 +391,24 @@ export function planFloating({ planned, boxes, callouts = [], boundaries = [], s
     const { r, key, ideal } = item;
     const { w, h } = ideal;
     const rect = (at: number[]): Rect => ({ x: at[0] - w / 2, y: at[1] - h / 2, w, h });
+    /* A derivation step's pill lives in the left gutter on purpose (#224), not
+       on top of its short vertical arrow, so standing off its own route is not
+       a penalty. */
+    if (ideal.gutter) {
+      const spots = [ideal.at,
+        [ideal.at[0], ideal.at[1] - (h + PAD)],
+        [ideal.at[0], ideal.at[1] + (h + PAD)]];
+      const at = cheapest(spots, (at, low) => {
+        const box = rect(at);
+        let c = solidCost(grow(box, PAD / 2), obs.solids);
+        if (c >= low) return c;
+        for (const wire of obs.wires) if (wire.key !== r.key && wireCuts(wire.pts, grow(box, -1))) c += WIRE;
+        return c;
+      });
+      tags.set(key, { key, at, w, h, gutter: true });
+      obs.solids.push({ what: `tag ${key}`, rect: grow(rect(at), PAD / 2), float: true });
+      continue;
+    }
     const at = cheapest(tagSpots(r, ideal), (at, low) => {
       const box = rect(at);
       let c = solidCost(grow(box, PAD / 2), obs.solids);

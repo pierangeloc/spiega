@@ -29,6 +29,8 @@ type Side = 'left' | 'right' | 'top' | 'bottom';
 type Box = {
   x: number, y: number, w: number, h: number,
   labelBelow?: number, col?: number, row?: number,
+  alignX?: number,
+  gutterLeft?: number,
   inkAt?: (side: string, along: number) => { inset: number, slide: number },
   inkSpan?: (side: string) => { lo: number, hi: number } | null,
 };
@@ -96,11 +98,12 @@ function sidePoint(box: Box, side: Side, t = 0): Pt {
   const adj = box.inkAt ? box.inkAt(side, along) : null;
   const inset = Math.max(0, Math.min(span, adj?.inset || 0));
   const slide = adj?.slide || 0;
+  const ax = box.alignX != null && t === 0 ? box.alignX : cx + hx * along + slide;
   switch (side) {
     case 'right': return [box.x + box.w + GAP - inset, cy + hy * along + slide];
     case 'left':  return [box.x - GAP + inset,         cy + hy * along + slide];
-    case 'top':   return [cx + hx * along + slide, box.y - GAP + inset];
-    default:      return [cx + hx * along + slide, bottomOf(box) + GAP - inset];
+    case 'top':   return [ax, box.y - GAP + inset];
+    default:      return [ax, bottomOf(box) + GAP - inset];
   }
 }
 
@@ -656,9 +659,16 @@ export type Hop = {
 /* `along` is how far down the route a hop wants to sit, for an arrow that
    carries more than one: spread in the order they happen, so the pills read
    as a sequence from the source to the target rather than as a pile. */
-export function tagBox(r: DrawnRoute, step: number | null, label: string | undefined = r.e.label, along: number | null = null): { at: Pt, w: number, h: number, away: number } {
+export function tagBox(r: DrawnRoute, step: number | null, label: string | undefined = r.e.label, along: number | null = null): { at: Pt, w: number, h: number, away: number, gutter?: boolean } {
   const { w, h } = pillSize(tagLines(label, step));
   if (along != null) return { at: stationAt(r.pts, along), w, h, away: 0 };
+  /* A vertical step between two formulas in a derivation column puts its step
+     label in the left gutter reserved beside that column (#224), right-aligned
+     at the vertical midpoint of the downward arrow. */
+  if (r.a.col != null && r.a.col === r.b.col && r.a.gutterLeft != null && r.b.gutterLeft != null && r.pts.length >= 2) {
+    const midY = (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2;
+    return { at: [r.a.gutterLeft - w / 2, midY], w, h, away: 0, gutter: true };
+  }
   const spot = tagSpot(r.pts);
   let at = spot.at, away = 0;
   if (w > spot.len * 0.95) {

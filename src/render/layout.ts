@@ -55,6 +55,8 @@ type Size = { w: number, h: number, labelBelow?: number };
 export type Box = {
   x: number, y: number, w: number, h: number,
   labelBelow?: number, col?: number, row?: number,
+  alignX?: number,
+  gutterLeft?: number,
   inkAt?: (side: string, along: number) => { inset: number, slide: number },
   inkSpan?: (side: string) => { lo: number, hi: number } | null,
 };
@@ -64,6 +66,14 @@ export type Box = {
 const COL_GAP = 132;
 const ROW_GAP = 54;
 const PAD = 64;
+
+/* A vertical derivation column packs tighter than a column of architecture
+   boxes — there is no horizontal tag sitting between rows because step labels
+   live in the left gutter — and wraps to a fresh column once its height would
+   push a 1440×900 view below 1× scale (#224). */
+const DERIV_ROW_GAP = 42;
+const DERIV_GUTTER_GAP = 24;
+const MAX_DERIV_COL_H = 686;
 
 /* Where an edge runs in a gutter, which is what decides how much gutter a tag
    needs. A line leaves its box EDGE_GAP clear of it, and drops KNEE of the way
@@ -111,7 +121,7 @@ const TAB_RISE = 11;
 const WALL_AIR = 16;
 
 import { wrapText, NOTE_LINES, nodeText, NODE_TITLE_SIZE, tagLines, pillSize } from './ink.js';
-import { measureMath } from './math.js';
+import { measureMath, FORMULA_SIZE } from './math.js';
 import { inkAt, inkSpan, glyphMeasure } from './glyphs.js';
 
 const SIZES: Record<string, (n: LayoutNode, tw: number) => Size> = {
@@ -137,8 +147,12 @@ const SIZES: Record<string, (n: LayoutNode, tw: number) => Size> = {
      character count, which is fine for a label and wrong for a formula: a
      fraction is one line in the source and two on the board. */
   formula: n => {
-    const m = measureMath(n.label || '', 17);
-    return { w: Math.max(120, m.w + 44), h: Math.max(62, m.h + 42) };
+    const m = measureMath(n.label || '', FORMULA_SIZE);
+    const subW = n.sub ? textWidth(n.sub, 10) : 0;
+    return {
+      w: Math.max(120, Math.ceil(Math.max(m.w + 44, subW + 24))),
+      h: Math.max(66, Math.ceil(m.h + (n.sub ? 44 : 34))),
+    };
   },
   note: n => {
     const lines = n.lines || wrapText(n.label, 24, NOTE_LINES);
@@ -260,10 +274,34 @@ export function assign(spec: { nodes: LayoutNode[], edges?: LayoutEdge[] }, plac
       }
     }
 
-    const srcs = (incoming[n.id] || []).map(id => byId[id]).filter(Boolean)
-      .map(s => resolve(s, guard)).filter(Boolean);
+    const srcNodes = (incoming[n.id] || []).map(id => byId[id]).filter(Boolean);
+    const srcs = srcNodes.map(s => resolve(s, guard)).filter(Boolean);
+    /* A derivation reads like a blackboard (#224): a formula fed solely by
+       other formulas drops below its predecessor in the same column instead of
+       stretching into a horizontal strip, wrapping to the next column once the
+       current column would exceed the 1440×900 reading height. */
+    if (n.kind === 'formula' && srcNodes.length > 0 && srcNodes.every(s => s.kind === 'formula')) {
+      const lead = srcs.reduce((best, s) => (s.col > best.col || (s.col === best.col && s.row > best.row) ? s : best));
+      const h = sizeOf(n).h;
+      const colH = derivHeight(lead.col);
+      const col = colH > 0 && colH + DERIV_ROW_GAP + h > MAX_DERIV_COL_H ? lead.col + 1 : lead.col;
+      return (placed[n.id] = { col, row: nextRow(col) });
+    }
     const col = srcs.length ? Math.max(...srcs.map(s => s.col)) + 1 : 0;
     return (placed[n.id] = { col, row: nextRow(col) });
+  };
+
+  const derivHeight = (col: number): number => {
+    let h = 0, count = 0;
+    for (const [id, p] of Object.entries(placed)) {
+      if (p.col !== col) continue;
+      const node = byId[id];
+      if (!node || node.kind !== 'formula') continue;
+      if (count > 0) h += DERIV_ROW_GAP;
+      h += sizeOf(node).h;
+      count++;
+    }
+    return h;
   };
 
   const used: Record<string, Set<number>> = {};
@@ -337,12 +375,52 @@ export function layout(
   }
 
   const colKeys = Object.keys(cols).map(Number).sort((a, b) => a - b);
+  const byId: Record<string, LayoutNode> = Object.fromEntries(spec.nodes.map(n => [n.id, n]));
   const colW: Record<string, number> = {};
   const colH: Record<string, number> = {};
+  const colRowGap: Record<string, number> = {};
+  const formulaAxis: Record<string, number> = {};
+  const formulaAnchor: Record<string, number> = {};
+  const leftGutter: Record<string, number> = {};
+
+  /* A column of formulas aligns on its relation signs (`=`, `≈`, `⇒`, …), and
+     vertical edges between formulas reserve a left gutter for their step pills
+     so the derivation reads like a blackboard (#224). */
+  const vertDerivCols = new Set<number>();
+  for (const e of spec.edges || []) {
+    if (back.has(`${e.from}>${e.to}`)) continue;
+    const a = placed[e.from], b = placed[e.to];
+    if (!a || !b || a.col !== b.col) continue;
+    if (byId[e.from]?.kind !== 'formula' || byId[e.to]?.kind !== 'formula') continue;
+    vertDerivCols.add(a.col);
+    const ws = [{ label: e.label, step: stepFor(e) }, ...(e.then || [])]
+      .filter(t => t.label || t.step != null)
+      .map(t => pillSize(tagLines(t.label, t.step ?? null)).w);
+    const w = Math.max(0, ...ws);
+    if (w) leftGutter[a.col] = Math.max(leftGutter[a.col] || 0, Math.ceil(w + DERIV_GUTTER_GAP));
+  }
+
   for (const c of colKeys) {
-    colW[c] = Math.max(...cols[c].map(e => e.s.w));
     cols[c].sort((a, b) => a.p.row - b.p.row);
-    colH[c] = cols[c].reduce((t, e) => t + e.s.h + e.s.labelBelow, 0) + ROW_GAP * (cols[c].length - 1);
+    const real = cols[c].filter(e => e.s.w > 0);
+    const isFormulaCol = real.length >= 2 && real.every(e => e.n.kind === 'formula');
+    if (isFormulaCol) {
+      let maxLeft = 0, maxRight = 0;
+      for (const e of real) {
+        const m = measureMath(e.n.label || '', FORMULA_SIZE);
+        const anchor = m.relX != null ? (e.s.w - m.w) / 2 + m.relX : e.s.w / 2;
+        formulaAnchor[e.n.id] = anchor;
+        maxLeft = Math.max(maxLeft, anchor);
+        maxRight = Math.max(maxRight, e.s.w - anchor);
+      }
+      formulaAxis[c] = maxLeft;
+      colW[c] = Math.ceil(maxLeft + maxRight);
+    } else {
+      colW[c] = Math.max(...cols[c].map(e => e.s.w));
+    }
+    const rowGap = vertDerivCols.has(c) ? DERIV_ROW_GAP : ROW_GAP;
+    colRowGap[c] = rowGap;
+    colH[c] = cols[c].reduce((t, e) => t + e.s.h + e.s.labelBelow, 0) + rowGap * (cols[c].length - 1);
   }
   const tallest = Math.max(0, ...Object.values(colH));
 
@@ -377,28 +455,42 @@ export function layout(
       }
     });
   }
-  const gap = crossing.map((w, i) => Math.max(w ? gutterFor(w) : COL_GAP,
-    inLine[i] ? Math.ceil(inLine[i] + EDGE_GAP * 2) : 0));
+  const gap = crossing.map((w, i) => {
+    const nextGutter = i + 1 < colKeys.length ? (leftGutter[colKeys[i + 1]] || 0) : 0;
+    const derivGap = nextGutter ? Math.ceil((nextGutter + 24) / (1 - KNEE)) : 0;
+    return Math.max(w ? gutterFor(w) : COL_GAP,
+      inLine[i] ? Math.ceil(inLine[i] + EDGE_GAP * 2) : 0,
+      derivGap);
+  });
 
   const boxes: Record<string, Box> = {};
-  let x = PAD;
+  let x = PAD + (colKeys.length ? (leftGutter[colKeys[0]] || 0) : 0);
   colKeys.forEach((c, i) => {
     let y = PAD + (tallest - colH[c]) / 2;
+    const axis = formulaAxis[c];
+    const gutter = leftGutter[c] || 0;
+    const rowGap = colRowGap[c];
     for (const e of cols[c]) {
       /* The box is all an edge ever sees, and a convex glyph's ink is not the
          box. The glyph says how far, at a station along a side; a rectangle
          has no outline worth asking about and the function answers nothing
          that would move a line. Hung on the box here, not painted on later,
          so every caller of layout hands edges the same answer. */
+      const anchor = formulaAnchor[e.n.id];
+      const bx = axis != null && anchor != null
+        ? Math.round(x + axis - anchor)
+        : Math.round(x + (colW[c] - e.s.w) / 2);
       const box: Box = {
-        x: Math.round(x + (colW[c] - e.s.w) / 2),
+        x: bx,
         y: Math.round(y),
         w: e.s.w, h: e.s.h, labelBelow: e.s.labelBelow, col: c, row: e.p.row,
       };
+      if (axis != null && e.n.kind === 'formula') box.alignX = Math.round(x + axis);
+      if (gutter > 0 && e.n.kind === 'formula') box.gutterLeft = Math.round(x - DERIV_GUTTER_GAP);
       box.inkAt = (side, along) => inkAt(e.n, box, side, along);
       box.inkSpan = side => inkSpan(e.n, box, side);
       boxes[e.n.id] = box;
-      y += e.s.h + e.s.labelBelow + ROW_GAP;
+      y += e.s.h + e.s.labelBelow + rowGap;
     }
     x += colW[c] + (gap[i] ?? COL_GAP);
   });

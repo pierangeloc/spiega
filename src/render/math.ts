@@ -49,7 +49,8 @@ type MathNode =
 
 type Metrics = { w: number, a: number, d: number };
 
-export type MathBox = { w: number, a: number, d: number, h: number };
+export type MathBox = { w: number, a: number, d: number, h: number, relX: number | null };
+export const FORMULA_SIZE = 22;
 export type MathPart = { math: string } | { literal: string };
 export type DrawMathOpts = {
   size?: number,
@@ -399,10 +400,31 @@ export function splitMath(s?: string | null): MathPart[] {
       : { literal: part });
 }
 
-/* The box a formula needs: width, and its height split around the baseline. */
+/* The x offset, from the left edge of the formula, of the centre of its first
+   top-level relation sign (`=`, `≈`, `⇒`, …), or null if the formula has none.
+   Walks the top-level row with the exact same spacing arithmetic as draw(), so
+   aligning a column of formulas on this x puts every relation sign on one spine. */
+function relationX(node: MathNode, size: number): number | null {
+  if (node.t !== 'row') return null;
+  let cx = 0;
+  for (let k = 0; k < node.items.length; k++) {
+    const it = node.items[k];
+    const m = measure(it, size);
+    const gap = gapFor(it);
+    if (gap && k > 0) cx += gap * size;
+    if (it.t === 'op' && RELATIONS.has(it.s)) return cx + m.w / 2;
+    cx += m.w;
+    if (gap && k > 0 && k < node.items.length - 1) cx += gap * size;
+  }
+  return null;
+}
+
+/* The box a formula needs: width, its height split around the baseline, and
+   where its first top-level relation sign sits (if it has one). */
 export function measureMath(src: string, size = 14): MathBox {
-  const m = measure(parse(src), size);
-  return { w: m.w, a: m.a, d: m.d, h: m.a + m.d };
+  const tree = parse(src);
+  const m = measure(tree, size);
+  return { w: m.w, a: m.a, d: m.d, h: m.a + m.d, relX: relationX(tree, size) };
 }
 
 /* Draw one, with `anchor` deciding what x means. Returns a string of SVG. */
