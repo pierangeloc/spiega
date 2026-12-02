@@ -67,7 +67,7 @@ export function Board({ model, dispatch }: {
           </svg>
         </button>
         <Transport model={model} dispatch={dispatch} />
-        {model.chapterOnly ? null : <button className={`btn${model.replay.active ? ' on' : ''}`} id="replay" title="play the session back as it happened" onClick={() => dispatch({ type: 'replayToggle' })}>{model.replay.active ? 'stop' : 'replay'}</button>}
+        {model.chapterOnly ? null : <button className={`btn${model.replay.active ? ' on' : ''}`} id="replay" title="play the session back as it happened" onClick={() => dispatch({ type: 'replayToggle' })}>{model.replay.active ? 'Stop' : 'Replay'}</button>}
       </div>
       <Chapters model={model} dispatch={dispatch} />
       <main id="main" className={model.railOpen ? undefined : 'norail'}>

@@ -24,7 +24,7 @@ export function Steps({ model, dispatch }: {
   // The strip is one line and ellipsises, so the whole of a long step is in
   // the title attribute as well.
   const text = at == null
-    ? 'press → to walk the flow'
+    ? 'Press → to walk the flow'
     : String(here?.step || here?.edge || '');
 
   return (
@@ -39,7 +39,7 @@ export function Steps({ model, dispatch }: {
         {at == null ? `${flow.length} steps` : `${at + 1}/${flow.length}`}
       </span>
       <span className="txt" id="steptxt" title={text}>{text}</span>
-      {!narratorDrives(model) ? <button className="btn" id="play" onClick={() => dispatch({ type: 'flowPlayToggle' })}>{model.playback.flowPlaying ? 'stop' : 'play'}</button> : null}
+      {!narratorDrives(model) ? <button className="btn" id="play" onClick={() => dispatch({ type: 'flowPlayToggle' })}>{model.playback.flowPlaying ? 'Stop' : 'Play'}</button> : null}
       <button
         className="btn"
         id="next"

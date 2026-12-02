@@ -76,7 +76,10 @@ function fold(before) {
   if (!tag.test(html)) die(`${scripts[0]} is not loaded from index.html`);
   html = html.replace(tag, () => `<script type="module">${code}</script>`);
 
-  const fetched = [...html.matchAll(/\s(?:src|href)="(?!data:)([^"]+)"/g)].map(m => m[1]);
+  // Check HTML outside the inline script body: a JS string literal like
+  // `src="` inside bundled library code (e.g. KaTeX) is not an HTML fetch.
+  const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  const fetched = [...markup.matchAll(/\s(?:src|href)="(?!data:)([^"]+)"/g)].map(m => m[1]);
   if (fetched.length) die(`the page is not self-contained, it still asks for: ${fetched.join(', ')}`);
 
   fs.writeFileSync(index, html);
