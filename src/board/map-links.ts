@@ -87,6 +87,32 @@ export function mapLabelLeader(mid: number[], pill: Rect, obstacles: Rect[], lin
     `stroke="#857d6e" stroke-width="1.2"/><circle cx="${x1}" cy="${y1}" r="2" fill="#857d6e"/>`;
 }
 
+const HEAD_SIZE = 8;
+
+/* Align a curved arrow's head to the chord spanning its own length back along
+   the cubic Bézier, rather than the instantaneous tangent at t = 1. A wide
+   shallow bow bends steeply only in the last few pixels, so a tangent-aligned
+   head points straight down while the curve enters along one of its wings. */
+function cubicEndAngle(p: number[], c1: number[], c2: number[], q: number[], headSize: number): number {
+  const at = (t: number): [number, number] => {
+    const u = 1 - t;
+    return [
+      u * u * u * p[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * q[0],
+      u * u * u * p[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * q[1],
+    ];
+  };
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) / 2;
+    const [x, y] = at(mid);
+    if (Math.hypot(q[0] - x, q[1] - y) > headSize) lo = mid;
+    else hi = mid;
+  }
+  const [x, y] = at((lo + hi) / 2);
+  const dx = q[0] - x, dy = q[1] - y;
+  return dx === 0 && dy === 0 ? Math.atan2(q[1] - c2[1], q[0] - c2[0]) : Math.atan2(dy, dx);
+}
+
 export function linkInk(a: Rect, b: Rect, link: MapLink): LinkInk {
   const seed = hashSeed(`${link.from}>${link.to}`);
   const shared = link.shared.length > 0;
@@ -102,7 +128,7 @@ export function linkInk(a: Rect, b: Rect, link: MapLink): LinkInk {
     const q = row ? [b.x, b.y + b.h / 2] : [b.x + b.w / 2, b.y];
     const angle = Math.atan2(q[1] - p[1], q[0] - p[0]);
     return {
-      d: stroke(roughLine(p, q, { seed }), style) + arrowHead(q, angle, { seed, w: style.w, size: 10 }),
+      d: stroke(roughLine(p, q, { seed }), style) + arrowHead(q, angle, { seed, w: style.w, size: HEAD_SIZE }),
       mid: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2],
       angle,
     };
@@ -112,10 +138,10 @@ export function linkInk(a: Rect, b: Rect, link: MapLink): LinkInk {
   const lift = row ? Math.min(84, Math.max(38, Math.abs(q[0] - p[0]) * 0.16)) : Math.min(96, 44 + (link.to - link.from) * 14);
   const c1 = row ? [p[0], p[1] - lift] : [p[0] + lift, p[1]];
   const c2 = row ? [q[0], q[1] - lift] : [q[0] + lift, q[1]];
-  const angle = Math.atan2(q[1] - c2[1], q[0] - c2[0]);
+  const angle = cubicEndAngle(p, c1, c2, q, HEAD_SIZE);
   return {
     d: stroke(`M${p[0]} ${p[1]}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${q[0]} ${q[1]}`, style) +
-      arrowHead(q, angle, { seed, w: style.w, size: 10 }),
+      arrowHead(q, angle, { seed, w: style.w, size: HEAD_SIZE }),
     mid: [(p[0] + 3 * c1[0] + 3 * c2[0] + q[0]) / 8, (p[1] + 3 * c1[1] + 3 * c2[1] + q[1]) / 8],
     angle,
   };

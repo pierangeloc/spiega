@@ -736,6 +736,10 @@ test('a map link’s arrowhead faces along the line it ends', () => {
   assert.equal(linkInk(card(0, 0), card(0, 200), then).angle, Math.PI / 2, 'straight down keeps its angle');
   assert.ok(Math.abs(linkInk(card(480, 0), card(0, 200), then).angle - Math.PI / 2) > 0.5,
     'the long diagonal is not drawn as a plain downward chevron');
+  const skip = { from: 1, to: 3, shared: ['invoices-api'] };
+  const skipAngle = linkInk(card(0, 0), card(620, 0), skip).angle;
+  assert.ok(skipAngle < Math.PI / 2 - 0.15 && skipAngle > 0.5,
+    'a wide bow tilts its head into the approaching curve instead of pointing straight down');
 });
 
 test('the browser-side modules parse', () => {
