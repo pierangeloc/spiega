@@ -31,7 +31,7 @@ import { snapshotHTML } from '../src/board/snapshot.js';
 import { specToOps } from '../src/spec.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = path.join(ROOT, 'docs', 'board.png');
+const OUT = process.argv[2] ? path.resolve(process.argv[2]) : path.join(ROOT, 'docs', 'board.png');
 
 /* 1280x980 at 1.5x. The width is what GitHub gives a README image times two,
    near enough; the height is cropped to the content, because a hero with a

@@ -285,14 +285,14 @@ spiega snapshot -o my-board.html              # whatever is on the board now
 
 The toolbar's **export all** and **export chapter** buttons download a different
 kind of standalone HTML: the live board interface, with its chapters, transcript,
-step navigation, pan/zoom and narration. **Export all** starts where that browser
+step navigation, pan/zoom, KaTeX maths and narration. **Export all** starts where that browser
 tab is looking; **export chapter** keeps only the chapter in view. The files need
 no spiega server and can be committed to a repository or served by GitHub Pages
-(including inside an iframe). Each is one file of about 340 KB (110 KB gzipped),
-the board page and the board's state, with nothing fetched; `pnpm run size`
-prints the current figure and CI reports it on every change. `spiega snapshot`
-remains the static, script-free view for places that do not allow interactive
-HTML.
+(including inside an iframe). Each is one file of about 980 KB (450 KB gzipped),
+the board page, offline KaTeX fonts and the board's state, with nothing fetched;
+`pnpm run size` prints the current figure and CI reports it on every change.
+`spiega snapshot` remains the static, script-free view for places that do not
+allow interactive HTML.
 
 The specs under [`examples/`](examples/) ship inside the package as well as the
 repo, so to render one of those, point at where it actually is — from a clone,
@@ -325,6 +325,19 @@ Clicking the box walks those steps one at a time, and clears at the end. It
 answers the question lighting a step cannot: not *what does step 3 touch* but
 *where does this box take part*. A box that no step lights is not clickable and
 does not pretend to be.
+
+**Code references.** A node or edge can attach `refs` (`path:line-line`) pointing
+back into the repository. Clicking the pill on the board opens a source-peek
+popover with the matching lines inline — no leaving the explanation to grep a
+file — and exports let you strip snippets before sharing outside the team.
+
+**Maths & derivations.** `formula` nodes and inline `$…$` / `$$…$$` in the
+transcript render with KaTeX (fonts inlined offline). Chains of formulas lay
+out vertically, aligned on `=` / `≈` / `⇒` like a blackboard derivation.
+
+**Switchboard.** Opening `http://127.0.0.1:4777/` lists every open and saved
+board as a searchable, filterable grid of cards with lazy thumbnails, working
+directories, and counts — without pulling closed boards back into memory.
 
 **Narration.** One transport in the top bar — previous, play/pause, next, the
 place on the tape, and a speed — reads the script aloud and walks the board to
