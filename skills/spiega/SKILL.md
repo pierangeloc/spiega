@@ -127,27 +127,30 @@ lands where it belongs. Nodes already on the board keep their lane.
 
 ## When the mathematics is the point
 
-Some explanations are an equation. Write it rather than describing it:
+Some explanations are an equation. Put it on the board as a `formula` node:
 
 ```bash
 spiega draw '{"op":"node","kind":"formula","id":"bernoulli",
   "label":"p + \\tfrac{1}{2}\\rho v^2 + \\rho g h = \\text{const}"}'
 ```
 
-A small LaTeX subset: `^` `_`, `\frac`, `\sqrt`, `\vec{}`, Greek, the common
-operators including `\nabla` `\partial` `\oint`, `\text{}` for words, and
-function names like `\log`. Spacing is derived as in LaTeX, so `a+b` and
-`a + b` are the same. Enough for vector calculus — Maxwell's equations render
-in either form.
+Write a `formula` node's `label` **bare** — no `$...$`, `$$...$$`, or `\(...\)`
+delimiters. On the live board and in interactive exports, `formula` nodes are
+typeset with KaTeX. Static SVG snapshots fall back to a smaller built-in LaTeX
+subset (`^` `_`, `\frac`, `\sqrt`, `\vec{}`, Greek, `\nabla` `\partial` `\oint`,
+`\text{}`, common functions), so keeping equations whiteboard-sized ensures both
+renderings stay clean.
 
-Write it bare. There are no delimiters, so `$...$` or `\(...\)` around a
-formula is drawn as the dollars and brackets you typed.
+In the **script** (`spiega say` / `board_say`), wrap inline mathematics in
+`$...$` (or `$$...$$` for display math) — it typesets with the same KaTeX engine
+as the board:
 
-Anything outside the subset — matrices, aligned environments, limits above and
-below a sum — appears on the board **as you typed it**, dimmed. That is
-deliberate, and it means you should not reach for them: rewrite the idea as
-something a person would actually put on a whiteboard, or say it in a line of
-the script instead.
+```bash
+spiega say "The gain $K = \frac{P^{-}}{P^{-} + R}$ weighs model uncertainty against sensor noise." --step 1
+```
+
+Backtick spans like `` `$HOME` `` stay monospace and currency like `$5` is left
+untouched.
 
 ## Walking a flow
 

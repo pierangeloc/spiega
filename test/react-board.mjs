@@ -582,6 +582,7 @@ test('KaTeX renders \\frac, \\int, \\sum, \\vec identically on the board and inl
   const ops = [
     ...exprs.map((label, i) => ({ op: 'node', id: `f${i}`, kind: 'formula', label })),
     ...exprs.map((expr, i) => ({ op: 'say', text: `Formula ${i}: $${expr}$ and \`$HOME\` costs $5 and $10.` })),
+    { op: 'say', text: 'Display form: $$E = m c^2$$' },
   ];
   const store = createFixtureStore({ ops, init: { exported: true } });
   const html = renderBoard(store);
@@ -597,6 +598,8 @@ test('KaTeX renders \\frac, \\int, \\sum, \\vec identically on the board and inl
     assert.ok(lineMatch[1].includes('<code>$HOME</code>'), 'code spans are not parsed as math');
     assert.ok(lineMatch[1].includes('$5 and $10'), 'currency amounts are not parsed as math');
   }
+  const displayMatch = html.match(new RegExp(`data-line="${exprs.length}"[^>]*>[\\s\\S]*?<span class="said-body">([\\s\\S]*?)</span></div>`));
+  assert.ok(displayMatch && displayMatch[1].includes('katex-display'), '$$...$$ renders display-mode KaTeX');
 });
 
 test('the page reaches no dagre', () => {
