@@ -86,7 +86,7 @@ export const isRenderRoute = (method: string, pathname: string): boolean => {
   if (method !== 'GET') return false;
   const m = /^\/b\/([^/]+)(\/.*)?$/.exec(pathname);
   const rest = m?.[2];
-  return rest === '/export' || rest === '/snapshot' || rest === '/snapshot.svg';
+  return rest === '/export' || rest === '/snapshot' || rest === '/snapshot.svg' || rest === '/thumb.svg';
 };
 
 /* Convert a Node IncomingMessage (headers + method + url) into a Web Request.

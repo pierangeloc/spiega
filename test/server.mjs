@@ -23,9 +23,11 @@ import {
   SpiegaConfig,
   SpiegaHome,
   createBoardEvents,
+  createBoardWebHandler,
   createReadNodeServer,
   createReadWebHandler,
   isReadRoute,
+  isRenderRoute,
 } from '../packages/server/src/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -82,7 +84,11 @@ try {
   fs.mkdirSync(boardsDir, { recursive: true });
   fs.writeFileSync(
     path.join(boardsDir, 'archived.jsonl'),
-    JSON.stringify({ op: 'node', id: 'old', label: 'Archived' }) + '\n',
+    [
+      JSON.stringify({ op: 'title', text: 'Archived checkout flow' }),
+      JSON.stringify({ op: 'node', id: 'old', label: 'Archived' }),
+      JSON.stringify({ op: 'say', text: 'Recorded from an earlier session.' }),
+    ].join('\n') + '\n',
   );
 
   const alpha = emptyBoard();
@@ -167,12 +173,41 @@ try {
     assert.match(await missing.text(), /No board named <b>nope<\/b>/);
   });
 
-  await test('GET / lists open and closed boards, and redirects when only one open board exists', async () => {
+  await test('GET / renders a switchboard of open and closed boards, and redirects when only one open board exists (#61)', async () => {
     const list = await req('/');
     assert.equal(list.status, 200);
     const html = await list.text();
     assert.match(html, /\/b\/alpha\//);
-    assert.match(html, /\/b\/archived\/.*closed/);
+    assert.match(html, /\/b\/alpha\/thumb\.svg/);
+    assert.match(html, /\/b\/archived\//);
+    assert.match(html, /Archived checkout flow/, 'closed board title is peeked from its log');
+    assert.match(html, /Recorded from an earlier session\./, 'closed board opening line is shown');
+    assert.match(html, /data-status="closed"/);
+    assert.match(html, /id="q"/, 'search input is present');
+
+    // Thumbnails work for both open and closed boards without reopening closed boards.
+    assert.equal(isRenderRoute('GET', '/b/alpha/thumb.svg'), true);
+    const fullWeb = createBoardWebHandler(services);
+    try {
+      const fullReq = (p) => fullWeb.handler(
+        new Request('http://127.0.0.1:4777' + p, { headers: { host: '127.0.0.1:4777' } }),
+      );
+      const openThumb = await fullReq('/b/alpha/thumb.svg');
+      assert.equal(openThumb.status, 200);
+      assert.equal(openThumb.headers.get('content-type'), 'image/svg+xml');
+      assert.match(await openThumb.text(), /<svg/);
+
+      const closedThumb = await fullReq('/b/archived/thumb.svg');
+      assert.equal(closedThumb.status, 200);
+      assert.equal(closedThumb.headers.get('content-type'), 'image/svg+xml');
+      assert.match(await closedThumb.text(), /<svg/);
+
+      assert.equal((await fullReq('/b/archived/state')).status, 404,
+        'rendering a thumbnail for a closed board must not reopen it');
+      assert.equal((await fullReq('/b/nope/thumb.svg')).status, 404);
+    } finally {
+      await fullWeb.dispose();
+    }
 
     // Single live board with persist=false -> 302 redirect
     const soloCfg = SpiegaConfig.make({ rootDir: ROOT, port: 4777, persist: false });
