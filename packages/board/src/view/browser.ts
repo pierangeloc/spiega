@@ -66,6 +66,7 @@ export function browserStore(railOpen: boolean, exported: ExportConfig | null = 
             if (cmd.scope === 'chapter') params.set('chapter', String(cmd.chapter));
             else params.set('viewing', String(cmd.viewing));
             if (cmd.step != null) params.set('step', String(cmd.step));
+            if (cmd.stripSnippets) params.set('stripSnippets', '1');
             const link = document.createElement('a');
             link.href = api + 'export?' + params;
             link.click();

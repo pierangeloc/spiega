@@ -6,7 +6,7 @@
    playback/replay callback arrives as a `Msg` and goes through `update`.
    ============================================================ */
 
-import type { Board, Fresh } from '../../../../src/board/state.js';
+import type { Board, CodeRef, Fresh } from '../../../../src/board/state.js';
 import type { Box, Point, Size } from '../../../../src/board/camera.js';
 import type {
   Caption,
@@ -88,7 +88,10 @@ export type Msg =
   | { readonly type: 'toggleRail' }
   | { readonly type: 'toggleExportMenu' }
   | { readonly type: 'closeExportMenu' }
+  | { readonly type: 'toggleExportStripSnippets' }
   | { readonly type: 'toggleLegend' }
+  | { readonly type: 'openCodePeek', readonly ref: CodeRef, readonly label?: string }
+  | { readonly type: 'closeCodePeek' }
   | { readonly type: 'requestExport', readonly scope: 'all' | 'chapter' }
   | { readonly type: 'setCaption', readonly caption: Caption | null };
 

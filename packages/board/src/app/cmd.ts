@@ -38,4 +38,5 @@ export type Cmd =
       readonly chapter: number,
       readonly viewing: 'map' | 'live' | number,
       readonly step: number | null,
+      readonly stripSnippets?: boolean,
     };

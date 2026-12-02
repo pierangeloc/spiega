@@ -14,7 +14,7 @@ import path from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { SpiegaConfig, type SpiegaConfigShape } from './config.js';
-import { pictures, type Board, type ExportOptions, type Measured } from './board.js';
+import { enrichBodyRefs, pictures, type Board, type ExportOptions, type Measured } from './board.js';
 import {
   ApplyFailed, BoardNotFound, InvalidJson, NoSuchChapter, NotJson, RenderFailed, messageOf, reply,
 } from './errors.js';
@@ -285,11 +285,14 @@ export const WriteRoutes = HttpRouter.use((router) =>
         const entry = yield* entryOf(store, params.name ?? '');
         yield* requireJson;
         const body = yield* jsonBody;
+        /* Capture local source snippets for any op carrying `ref` (#233).
+           Returns `body` untouched with zero I/O when no op has a ref. */
+        const enriched = enrichBodyRefs(body, entry.cwd ?? null);
         /* applyOps refuses what it can see is wrong; this is for what it
            cannot, so a malformed batch still costs one request rather than the
            process. */
         const drawn = yield* Effect.try({
-          try: () => draw(entry, body),
+          try: () => draw(entry, enriched),
           catch: (e) => new ApplyFailed({ message: messageOf(e) }),
         });
         /* After the broadcast, so the pane has already moved and the
@@ -354,6 +357,7 @@ const exportOptions = (q: URLSearchParams): ExportOptions => {
       ? (viewing === 'live' || viewing === 'map' ? viewing : Number(viewing))
       : null,
     active: q.has('step') ? Number(q.get('step')) : null,
+    stripSnippets: q.get('stripSnippets') === '1' || q.get('stripSnippets') === 'true',
   };
 };
 

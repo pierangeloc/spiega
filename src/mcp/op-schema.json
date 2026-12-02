@@ -138,6 +138,38 @@
           },
           "tint": {
             "type": "string"
+          },
+          "ref": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "path to the source file, relative to the workspace root"
+              },
+              "lines": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2,
+                "description": "1-based inclusive [start, end] line range"
+              },
+              "line": {
+                "type": "number",
+                "description": "single 1-based line number (shorthand for lines: [n, n])"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": true,
+            "description": "optional code reference rendered as a clickable pill that opens a syntax-highlighted source peek"
           }
         },
         "required": [
@@ -265,6 +297,38 @@
           },
           "tint": {
             "type": "string"
+          },
+          "ref": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "path to the source file, relative to the workspace root"
+              },
+              "lines": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2,
+                "description": "1-based inclusive [start, end] line range"
+              },
+              "line": {
+                "type": "number",
+                "description": "single 1-based line number (shorthand for lines: [n, n])"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": true,
+            "description": "optional code reference rendered as a clickable pill that opens a syntax-highlighted source peek"
           }
         },
         "required": [
@@ -369,6 +433,38 @@
           "bend": {
             "type": "string",
             "description": "straight, to route it as drawn"
+          },
+          "ref": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "path to the source file, relative to the workspace root"
+              },
+              "lines": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2,
+                "description": "1-based inclusive [start, end] line range"
+              },
+              "line": {
+                "type": "number",
+                "description": "single 1-based line number (shorthand for lines: [n, n])"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": true,
+            "description": "optional code reference rendered as a clickable pill that opens a syntax-highlighted source peek"
           }
         },
         "required": [
@@ -816,6 +912,38 @@
           },
           "tint": {
             "type": "string"
+          },
+          "ref": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "path to the source file, relative to the workspace root"
+              },
+              "lines": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2,
+                "description": "1-based inclusive [start, end] line range"
+              },
+              "line": {
+                "type": "number",
+                "description": "single 1-based line number (shorthand for lines: [n, n])"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": true,
+            "description": "optional code reference rendered as a clickable pill that opens a syntax-highlighted source peek"
           }
         },
         "required": [
@@ -943,6 +1071,38 @@
           },
           "tint": {
             "type": "string"
+          },
+          "ref": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "path to the source file, relative to the workspace root"
+              },
+              "lines": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2,
+                "description": "1-based inclusive [start, end] line range"
+              },
+              "line": {
+                "type": "number",
+                "description": "single 1-based line number (shorthand for lines: [n, n])"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": true,
+            "description": "optional code reference rendered as a clickable pill that opens a syntax-highlighted source peek"
           }
         },
         "required": [
@@ -1047,6 +1207,38 @@
           "bend": {
             "type": "string",
             "description": "straight, to route it as drawn"
+          },
+          "ref": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "path to the source file, relative to the workspace root"
+              },
+              "lines": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2,
+                "description": "1-based inclusive [start, end] line range"
+              },
+              "line": {
+                "type": "number",
+                "description": "single 1-based line number (shorthand for lines: [n, n])"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": true,
+            "description": "optional code reference rendered as a clickable pill that opens a syntax-highlighted source peek"
           }
         },
         "required": [

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Board } from './state.js';
+import { stripBoardSnippets } from './code-ref.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const page = (): string => fs.readFileSync(path.join(ROOT, 'src/board/index.html'), 'utf8');
@@ -14,21 +15,24 @@ const safeJSON = (value: unknown): string => JSON.stringify(value).replace(/</g,
 
 /* Which part of the board, and which view of it, the file opens on. `viewing`
    is a chapter's index or one of the page's own tabs; `active` is the lit
-   step, counting from 0. */
+   step, counting from 0. `stripSnippets` omits captured source code from
+   `ref._snippet` before sharing a snapshot outside the team (#233). */
 export type ExportOptions = {
   chapter?: number | null,
   viewing?: number | 'live' | 'map' | null,
   active?: number | null,
+  stripSnippets?: boolean,
 };
 
-export function exportHTML(board: Board, { chapter = null, viewing = null, active = null }: ExportOptions = {}): string {
+export function exportHTML(board: Board, { chapter = null, viewing = null, active = null, stripSnippets = false }: ExportOptions = {}): string {
   if (chapter !== null && (!Number.isInteger(chapter) || chapter < 0 || chapter > (board.chapters?.length || 0))) {
     throw new Error('no such chapter');
   }
-  const surface = chapter === null ? board : chapter === board.chapters?.length ? board : board.chapters[chapter];
+  const source = stripSnippets ? stripBoardSnippets(board) : board;
+  const surface = chapter === null ? source : chapter === source.chapters?.length ? source : source.chapters[chapter];
   // A chapter export is a board in its own right: no tabs into other chapters,
   // but its flow, transcript, camera, narration and step controls still work.
-  const state = chapter === null ? board : { ...surface, chapters: [], chapter: null, log: [] };
+  const state = chapter === null ? source : { ...surface, chapters: [], chapter: null, log: [] };
   const selected = active === null ? null : Number(active);
   if (chapter !== null && Number.isInteger(selected)) state.active = selected;
   const html = page();

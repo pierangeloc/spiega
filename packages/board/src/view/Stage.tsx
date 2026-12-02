@@ -17,8 +17,9 @@ import { litKeys } from '../../../../src/board/camera.js';
 import { animateIn, seedOf } from '../../../../src/board/draw-on.js';
 import { bodyOf } from '../../../../src/render/theme.js';
 
-import { currentSurface, readingWarning, unsavedWarning, type Model } from '../app/model.js';
+import { currentSurface, hasCodeSnippets, readingWarning, unsavedWarning, type Model } from '../app/model.js';
 import type { Msg } from '../app/msg.js';
+import { CodePeek, formatRefPill } from './CodePeek.js';
 import { Steps } from './Steps.js';
 import { panTransform, panTransition, stageRender } from './drawing.js';
 import { InkMemory } from './ink-memory.js';
@@ -136,7 +137,7 @@ export function Stage({ model, dispatch }: {
     <div className="stage" id="stage" ref={stage}
       onPointerDown={e => {
         const target = e.target as Element;
-        if (target.closest('.steps, .blank code, .warnings, .caption, .tools, .legend')) return;
+        if (target.closest('.steps, .blank code, .warnings, .caption, .tools, .legend, .ref-pill, .code-peek')) return;
         drag.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, node: target.closest<SVGGElement>('g[data-node]')?.dataset.node ?? null };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -185,6 +186,73 @@ export function Stage({ model, dispatch }: {
               />
             );
           }) : null}
+        {drawing && surface ? surface.nodes
+          .filter(n => n.ref && drawing.boxes[n.id])
+          .map(n => {
+            const box = drawing.boxes[n.id];
+            const ref = n.ref!;
+            const dim = drawing.svg.includes(`data-node="${n.id}" data-dim="1"`);
+            const active = model.codePeek?.ref === ref;
+            return (
+              <button
+                key={`ref-node-${n.id}`}
+                type="button"
+                className={`ref-pill${dim ? ' dim' : ''}${active ? ' on' : ''}`}
+                data-ref-node={n.id}
+                title={`Peek ${ref.file}`}
+                style={{
+                  left: `${drawing.offset.x + box.x + box.w - 4}px`,
+                  top: `${drawing.offset.y + box.y + box.h - 2}px`,
+                }}
+                onClick={e => {
+                  e.stopPropagation();
+                  dispatch({ type: 'openCodePeek', ref, label: n.label });
+                }}
+              >
+                {formatRefPill(ref)}
+              </button>
+            );
+          }) : null}
+        {drawing && surface ? surface.edges
+          .filter(e => e.ref)
+          .map(e => {
+            const key = `${e.from}>${e.to}`;
+            const ref = e.ref!;
+            const tag = drawing.tags.get(key);
+            const route = drawing.planned.find(r => r.key === key);
+            let px: number | null = null;
+            let py: number | null = null;
+            if (tag) {
+              px = tag.at[0];
+              py = tag.at[1] + tag.h / 2 + 10;
+            } else if (route && route.pts.length >= 2) {
+              const mid = route.pts[Math.floor(route.pts.length / 2)];
+              const prev = route.pts[Math.floor(route.pts.length / 2) - 1];
+              px = (prev[0] + mid[0]) / 2;
+              py = (prev[1] + mid[1]) / 2 + 12;
+            }
+            if (px == null || py == null) return null;
+            const active = model.codePeek?.ref === ref;
+            return (
+              <button
+                key={`ref-edge-${key}`}
+                type="button"
+                className={`ref-pill edge-ref${active ? ' on' : ''}`}
+                data-ref-edge={key}
+                title={`Peek ${ref.file}`}
+                style={{
+                  left: `${drawing.offset.x + px}px`,
+                  top: `${drawing.offset.y + py}px`,
+                }}
+                onClick={ev => {
+                  ev.stopPropagation();
+                  dispatch({ type: 'openCodePeek', ref, label: e.label });
+                }}
+              >
+                {formatRefPill(ref)}
+              </button>
+            );
+          }) : null}
       </div>
       {drawing || model.replay.active ? null : (
         <div className="blank" id="blank">
@@ -212,6 +280,7 @@ export function Stage({ model, dispatch }: {
           </div>
         ) : null}
       </div>
+      {model.codePeek ? <CodePeek peek={model.codePeek} dispatch={dispatch} /> : null}
       {model.caption ? <div className={`caption on${model.caption.problem ? ' problem' : ''}`} id="caption" dangerouslySetInnerHTML={{ __html: mdish(model.caption.text) }} /> : null}
       <Steps model={model} dispatch={dispatch} />
       <div className="tools" id="tools">
@@ -265,6 +334,17 @@ export function Stage({ model, dispatch }: {
             <div className="sheet">
               <button className="btn" id="snap-all" onClick={() => dispatch({ type: 'requestExport', scope: 'all' })}>Whole board</button>
               <button className="btn" id="snap-chapter" onClick={() => dispatch({ type: 'requestExport', scope: 'chapter' })}>This chapter</button>
+              {hasCodeSnippets(model.board) ? (
+                <label className="sheet-opt" id="snap-strip-wrap">
+                  <input
+                    type="checkbox"
+                    id="snap-strip"
+                    checked={model.exportStripSnippets}
+                    onChange={() => dispatch({ type: 'toggleExportStripSnippets' })}
+                  />
+                  <span>Strip source snippets</span>
+                </label>
+              ) : null}
             </div>
           </div>
         )}

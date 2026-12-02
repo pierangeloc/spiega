@@ -20,8 +20,8 @@
    ============================================================ */
 
 import type {
-  Board, Boundary, Callout, Chapter, Edge, FlowStep, LogEntry, Node, Op, Placed, Placement,
-  TranscriptLine,
+  Board, Boundary, Callout, Chapter, CodeRef, CodeSnippet, Edge, FlowStep, LogEntry, Node, Op,
+  Placed, Placement, TranscriptLine,
 } from '@spiega/core';
 
 import { KINDS } from '../render/glyphs.js';
@@ -33,8 +33,8 @@ import { scriptSteps } from './script.js';
    board is still what this module is about even now that its shape is written
    down next door. */
 export type {
-  Board, Boundary, Callout, Chapter, Edge, FlowStep, LogEntry, Node, Op, Placed, Placement,
-  TranscriptLine,
+  Board, Boundary, Callout, Chapter, CodeRef, CodeSnippet, Edge, FlowStep, LogEntry, Node, Op,
+  Placed, Placement, TranscriptLine,
 };
 
 /* The op shapes a caller names one at a time. settle.js asks for SettleOp,

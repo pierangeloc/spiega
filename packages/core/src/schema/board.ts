@@ -29,7 +29,7 @@
 
 import { Schema } from 'effect';
 
-import { Cell, Num } from './op.js';
+import { Cell, CodeRef, CodeSnippet, Num } from './op.js';
 import type { Mutable } from './mutable.js';
 
 const Ids = Schema.Array(Schema.String);
@@ -74,6 +74,7 @@ export const Node = Schema.Struct({
   notch: str,
   members: Schema.optionalKey(Ids),
   tint: str,
+  ref: Schema.optionalKey(CodeRef),
 });
 
 /* A hop an arrow carries after its first: its words and its badge. */
@@ -97,6 +98,7 @@ export const Edge = Schema.Struct({
   style: str,
   bend: str,
   via: Schema.optionalKey(Waypoints),
+  ref: Schema.optionalKey(CodeRef),
 });
 
 export const Boundary = Schema.Struct({
@@ -201,6 +203,8 @@ export const Board = Schema.Struct({
 
 export type Placed = Mutable<typeof Placed.Type>;
 export type Placement = Mutable<typeof Cell.Type>;
+export type CodeSnippet = Mutable<typeof CodeSnippet.Type>;
+export type CodeRef = Mutable<typeof CodeRef.Type>;
 export type Node = Mutable<typeof Node.Type>;
 export type Stop = Mutable<typeof Stop.Type>;
 export type Edge = Mutable<typeof Edge.Type>;

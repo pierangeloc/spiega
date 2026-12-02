@@ -819,6 +819,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
         return noCmds(model);
       }
       if (key === 'Escape') {
+        if (model.codePeek) return noCmds({ ...model, codePeek: null });
         if (model.exportMenuOpen) return noCmds({ ...model, exportMenuOpen: false });
         if (model.replay.active) return stopReplay(model);
         if (model.mapOpen) return update(model, { type: 'closeMap' });
@@ -838,8 +839,17 @@ function transition(model: Model, msg: Msg): UpdateResult {
     case 'closeExportMenu':
       return model.exportMenuOpen ? noCmds({ ...model, exportMenuOpen: false }) : noCmds(model);
 
+    case 'toggleExportStripSnippets':
+      return noCmds({ ...model, exportStripSnippets: !model.exportStripSnippets });
+
     case 'toggleLegend':
       return noCmds({ ...model, legendOpen: !model.legendOpen, exportMenuOpen: false });
+
+    case 'openCodePeek':
+      return noCmds({ ...model, codePeek: { ref: msg.ref, label: msg.label }, exportMenuOpen: false, legendOpen: false });
+
+    case 'closeCodePeek':
+      return model.codePeek ? noCmds({ ...model, codePeek: null }) : noCmds(model);
 
     case 'requestExport': {
       if (model.exported || !model.board) return noCmds({ ...model, exportMenuOpen: false });
@@ -850,7 +860,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
       const step = currentSurface(model)?.active ?? null;
       return [
         { ...model, exportMenuOpen: false },
-        [{ type: 'exportBoard', scope: msg.scope, chapter, viewing, step }],
+        [{ type: 'exportBoard', scope: msg.scope, chapter, viewing, step, stripSnippets: model.exportStripSnippets }],
       ];
     }
 

@@ -29,6 +29,9 @@ export interface BoardEntry {
   /* Where the ops a board lands go to be saved. Null for a board that is not
      being saved at all, which draws exactly the same. */
   readonly log: OpLog | null;
+  /* Workspace directory the board was opened from, used to resolve relative
+     code references (#233). Null falls back to the server process cwd. */
+  readonly cwd?: string | null;
 }
 
 export interface SavedBoardInfo {

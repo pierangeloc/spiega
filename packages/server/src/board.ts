@@ -12,6 +12,7 @@
 export { LOG_CAP, applyOps, boardOps } from '../../../src/board/state.js';
 export type { Board, Chapter, Fresh, Op } from '../../../src/board/state.js';
 export { applySettlingOps, settleOp } from '../../../src/board/settle.js';
+export { enrichBodyRefs } from '../../../src/board/code-ref.js';
 
 /* The board as a file: the interactive export, the still, and the bare SVG.
    Pure assembly, with no server in it, which is why it lives beside the board
