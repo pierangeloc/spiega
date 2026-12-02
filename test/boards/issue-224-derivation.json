@@ -1,0 +1,25 @@
+{
+  "title": "Deriving E = mc²",
+  "nodes": [
+    { "id": "p", "kind": "formula", "label": "p = \\gamma m v", "sub": "relativistic momentum" },
+    { "id": "work", "kind": "formula", "label": "dK = v\\,dp", "sub": "work-energy theorem" },
+    { "id": "ke", "kind": "formula", "label": "K = \\int_0^v v\\,d(\\gamma m v)", "sub": "integrate from rest" },
+    { "id": "eval", "kind": "formula", "label": "K = \\gamma m c^2 - m c^2", "sub": "by parts and substitute γ" },
+    { "id": "total", "kind": "formula", "label": "E_{\\text{total}} = K + m c^2 = \\gamma m c^2", "sub": "include rest energy" },
+    { "id": "rest", "kind": "formula", "label": "E_0 = m c^2", "sub": "at rest (v = 0)" }
+  ],
+  "edges": [
+    { "from": "p", "to": "work", "label": "differentiate" },
+    { "from": "work", "to": "ke", "label": "integrate" },
+    { "from": "ke", "to": "eval", "label": "by parts" },
+    { "from": "eval", "to": "total", "label": "define E" },
+    { "from": "total", "to": "rest", "label": "set v = 0" }
+  ],
+  "flow": [
+    { "edge": "p>work", "step": "Relativistic momentum enters the work-energy theorem" },
+    { "edge": "work>ke", "step": "Integrate from rest to velocity v" },
+    { "edge": "ke>eval", "step": "Integrate by parts and substitute the Lorentz factor" },
+    { "edge": "eval>total", "step": "Move the rest term to define total energy" },
+    { "edge": "total>rest", "step": "At rest γ = 1, leaving rest energy E₀ = mc²" }
+  ]
+}

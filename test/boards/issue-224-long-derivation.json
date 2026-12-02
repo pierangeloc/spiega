@@ -1,0 +1,37 @@
+{
+  "title": "Long derivation — column wrapping (#224)",
+  "nodes": [
+    { "id": "s1", "kind": "formula", "label": "F = \\frac{dp}{dt}", "sub": "Newton's second law" },
+    { "id": "s2", "kind": "formula", "label": "p = \\gamma m v", "sub": "relativistic momentum" },
+    { "id": "s3", "kind": "formula", "label": "dK = F\\,dx = v\\,dp", "sub": "work-energy theorem" },
+    { "id": "s4", "kind": "formula", "label": "K = \\int_0^v v\\,d(\\gamma m v)", "sub": "integrate from rest" },
+    { "id": "s5", "kind": "formula", "label": "K = \\gamma m v^2 - \\int_0^v \\gamma m v\\,dv", "sub": "integrate by parts" },
+    { "id": "s6", "kind": "formula", "label": "\\gamma = (1 - v^2/c^2)^{-1/2}", "sub": "Lorentz factor" },
+    { "id": "s7", "kind": "formula", "label": "K = \\gamma m c^2 - m c^2", "sub": "evaluate integral" },
+    { "id": "s8", "kind": "formula", "label": "E = K + m c^2 = \\gamma m c^2", "sub": "total energy" },
+    { "id": "s9", "kind": "formula", "label": "v \\ll c \\Rightarrow K \\approx \\frac{1}{2} m v^2", "sub": "classical limit" },
+    { "id": "s10", "kind": "formula", "label": "E_0 = m c^2", "sub": "at rest (v = 0)" }
+  ],
+  "edges": [
+    { "from": "s1", "to": "s2", "label": "relativistic p" },
+    { "from": "s2", "to": "s3", "label": "work element" },
+    { "from": "s3", "to": "s4", "label": "integrate" },
+    { "from": "s4", "to": "s5", "label": "by parts" },
+    { "from": "s5", "to": "s6", "label": "expand γ" },
+    { "from": "s6", "to": "s7", "label": "closed form" },
+    { "from": "s7", "to": "s8", "label": "add rest term" },
+    { "from": "s8", "to": "s9", "label": "low speed" },
+    { "from": "s9", "to": "s10", "label": "set v = 0" }
+  ],
+  "flow": [
+    { "edge": "s1>s2", "step": "Use relativistic momentum" },
+    { "edge": "s2>s3", "step": "Relate work to momentum change" },
+    { "edge": "s3>s4", "step": "Integrate from rest" },
+    { "edge": "s4>s5", "step": "Integrate by parts" },
+    { "edge": "s5>s6", "step": "Substitute the Lorentz factor" },
+    { "edge": "s6>s7", "step": "Evaluate the integral" },
+    { "edge": "s7>s8", "step": "Define total energy" },
+    { "edge": "s8>s9", "step": "Check the low-velocity limit" },
+    { "edge": "s9>s10", "step": "Evaluate at rest" }
+  ]
+}

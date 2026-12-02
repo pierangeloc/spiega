@@ -13,7 +13,7 @@ import {
   stroke, fill, text, hashSeed, rng, wrapText, NOTE_LINES, lettering,
   nodeText, NODE_TITLE_SIZE, NODE_TITLE_CHARS, NODE_SUB_CHARS, NODE_TITLE_LH, NODE_SUB_LH, tabSize, waver, round2 } from './ink.js';
 import type { Pt, TextMeasure } from './ink.js';
-import { measureMath, drawMath } from './math.js';
+import { measureMath, drawMath, FORMULA_SIZE } from './math.js';
 
 const SH_DX = 5, SH_DY = 6;          // the cast shadow sits down and to the left-ish
 const R = 12;                         // default corner radius
@@ -347,13 +347,15 @@ function gNote(box: Box, n: NodeLike, m: Body, seed: number, _side: string, dim:
 function gFormula(box: Box, n: NodeLike, _m: Body, seed: number, _side: string, dim: boolean): string {
   const { x, y, w, h } = box;
   const src = n.label || '';
-  const size = 17;
+  const size = FORMULA_SIZE;
   const mm = measureMath(src, size);
-  const cx = w / 2, baseline = h / 2 + mm.a / 2;
+  const cx = w / 2;
+  const subH = n.sub ? 14 : 0;
+  const baseline = (h - subH) / 2 + (mm.a - mm.d) / 2;
   const rule = roughLine([cx - mm.w / 2 - 6, baseline + mm.d + 7],
     [cx + mm.w / 2 + 6, baseline + mm.d + 7], { seed: seed + 3, amp: 0.7, step: 11 });
   const sub = n.sub
-    ? text(cx, h - 2, n.sub, { size: 10, color: BODIES.paper.d, weight: 500, cls: 't sub' })
+    ? text(cx, h - 3, n.sub, { size: 10, color: BODIES.paper.d, weight: 500, cls: 't sub' })
     : '';
   return `<g transform="translate(${x} ${y})">` +
     layer(

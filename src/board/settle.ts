@@ -2,6 +2,7 @@
    gets a turn when the explanation is handed over. Keep its ranks and order;
    the board's layout still owns the size of the ink and the air around it. */
 import { graphlib, layout } from '@dagrejs/dagre';
+import { assign } from '../render/layout.js';
 import type {
   ApplyOpsResult, Board, Edge, Node, Op, Placed, Placement, SettleOp,
 } from './state.js';
@@ -85,11 +86,20 @@ export function settleOp(board: { nodes: readonly Node[]; edges: readonly Edge[]
     .setGraph({ rankdir: 'LR' })
     .setDefaultEdgeLabel(() => ({}));
   const byId = new Map<string, Node>(board.nodes.map(n => [n.id, n]));
+  if (!board.nodes.length) return { op: 'settle', positions: {}, routes: {} };
+  /* A derivation board (formula chains, optionally with notes) already lays
+     out top to bottom, aligned on the relation sign and wrapped by height
+     (#224). Running LR dagre over it would flatten it back into a horizontal
+     strip, so keep assign()'s blackboard placement. */
+  const hasFormulaChain = board.edges.some(e =>
+    byId.get(e.from)?.kind === 'formula' && byId.get(e.to)?.kind === 'formula');
+  if (hasFormulaChain && board.nodes.every(n => n.kind === 'formula' || n.kind === 'note')) {
+    return { op: 'settle', positions: assign({ nodes: [...board.nodes], edges: [...board.edges] }), routes: {} };
+  }
   for (const n of board.nodes) graph.setNode(n.id, { width: 1, height: 1 });
   for (const e of board.edges) {
     if (byId.has(e.from) && byId.has(e.to)) graph.setEdge(e.from, e.to);
   }
-  if (!board.nodes.length) return { op: 'settle', positions: {}, routes: {} };
   const dummies: DummySlot[] = [];
   // The public ordering hook sees the normalized graph before dagre removes
   // its dummy chains. Run the default order unchanged, then keep its answer.
