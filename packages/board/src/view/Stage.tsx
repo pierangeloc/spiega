@@ -169,7 +169,7 @@ export function Stage({ model, dispatch }: {
           .map(n => {
             const box = drawing.boxes[n.id];
             const dim = drawing.svg.includes(`data-node="${n.id}" data-dim="1"`);
-            const subH = n.sub ? 14 : 0;
+            const subH = n.sub ? 18 : 0;
             return (
               <div
                 key={n.id}
@@ -179,7 +179,7 @@ export function Stage({ model, dispatch }: {
                   left: `${drawing.offset.x + box.x}px`,
                   top: `${drawing.offset.y + box.y}px`,
                   width: `${box.w}px`,
-                  height: `${box.h - subH}px`,
+                  height: `${box.h - subH - 7}px`,
                 }}
                 dangerouslySetInnerHTML={{ __html: renderKatex(n.label || '', false) }}
               />

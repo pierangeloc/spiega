@@ -350,12 +350,13 @@ function gFormula(box: Box, n: NodeLike, _m: Body, seed: number, _side: string, 
   const size = FORMULA_SIZE;
   const mm = measureMath(src, size);
   const cx = w / 2;
-  const subH = n.sub ? 14 : 0;
-  const baseline = (h - subH) / 2 + (mm.a - mm.d) / 2;
-  const rule = roughLine([cx - mm.w / 2 - 6, baseline + mm.d + 7],
-    [cx + mm.w / 2 + 6, baseline + mm.d + 7], { seed: seed + 3, amp: 0.7, step: 11 });
+  const subH = n.sub ? 18 : 0;
+  const baseline = (h - subH - 7) / 2 + (mm.a - mm.d) / 2;
+  const ruleY = baseline + mm.d + 7;
+  const rule = roughLine([cx - mm.w / 2 - 6, ruleY],
+    [cx + mm.w / 2 + 6, ruleY], { seed: seed + 3, amp: 0.7, step: 11 });
   const sub = n.sub
-    ? text(cx, h - 3, n.sub, { size: 10, color: BODIES.paper.d, weight: 500, cls: 't sub' })
+    ? text(cx, Math.min(h - 3, ruleY + 15), n.sub, { size: 10, color: BODIES.paper.d, weight: 500, cls: 't sub' })
     : '';
   return `<g transform="translate(${x} ${y})">` +
     layer(
