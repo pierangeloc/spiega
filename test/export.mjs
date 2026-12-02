@@ -73,7 +73,8 @@ test('exporting an old file\'s board again writes the same one file, with nothin
   const config = JSON.parse(html.match(/<script>window\.__SPIEGA_EXPORT__=(.*?)<\/script>/)[1]);
   assert.deepEqual(config.board, old.board, 'the state goes through untouched');
   assert.doesNotMatch(html, /<script type="importmap">|data:text\/javascript/, 'no import map of data-URL modules');
-  assert.deepEqual([...html.matchAll(/\s(?:src|href)="(?!data:)([^"]+)"/g)].map(m => m[1]), [], 'nothing is fetched');
+  const markup = html.replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, '$1$2');
+  assert.deepEqual([...markup.matchAll(/\s(?:src|href)="(?!data:)([^"]+)"/g)].map(m => m[1]), [], 'nothing is fetched');
 });
 
 console.log(`\n${n} passed`);

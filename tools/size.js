@@ -24,9 +24,11 @@ import { specToOps } from '../src/spec.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/* The page today is ~331 KB. The ceiling is a tripwire, not a target: raise it
-   in the commit that adds weight on purpose, and say why. */
-export const PAGE_BUDGET = 400 * 1024;
+/* The page today is ~969 KB (~449 KB gzipped), carrying React + KaTeX +
+   inlined .woff2 math fonts for offline LF-2 maths typography (#231). The
+   ceiling is a tripwire, not a target: raise it in the commit that adds weight
+   on purpose, and say why. */
+export const PAGE_BUDGET = 1050 * 1024;
 
 const sized = html => ({ bytes: Buffer.byteLength(html), gzip: zlib.gzipSync(html).length });
 

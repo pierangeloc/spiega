@@ -48,16 +48,31 @@ const fixtureOps = (): string => JSON.stringify(specToOps(JSON.parse(read(FIXTUR
 
 const MARKER = '<!--spiega:stylesheet-->';
 
-/* board.css, injected into the page's <head>. `order: 'pre'` so the style
-   lands before Vite rewrites the document's script and link tags. */
+/* KaTeX stylesheet with its .woff2 fonts inlined as data URIs (legacy .woff
+   and .ttf fallbacks stripped). Keeps dist/src/board/index.html one offline
+   file with zero runtime fetches while giving real TeX typesetting (#231). */
+function katexStylesheet(): string {
+  const katexDir = path.join(repo, 'node_modules/katex/dist');
+  const raw = fs.readFileSync(path.join(katexDir, 'katex.min.css'), 'utf8');
+  const woff2Only = raw.replace(/,url\(fonts\/[^)]+\.(?:woff|ttf)\)\s*format\("[^"]+"\)/g, '');
+  const inlined = woff2Only.replace(/url\(fonts\/([^)]+\.woff2)\)/g, (_, file: string) => {
+    const b64 = fs.readFileSync(path.join(katexDir, 'fonts', file)).toString('base64');
+    return `url(data:font/woff2;base64,${b64})`;
+  });
+  if (/url\(fonts\//.test(inlined)) throw new Error('katex.min.css still has uninlined font URLs');
+  return inlined;
+}
+
+/* board.css + inlined KaTeX CSS, injected into the page's <head>. `order: 'pre'`
+   so the style lands before Vite rewrites the document's script and link tags. */
 const boardStylesheet = (): Plugin => ({
   name: 'spiega:board-stylesheet',
   transformIndexHtml: {
     order: 'pre',
     handler(html) {
-      const style = `<style>${read('packages/board/board.css')}</style>`;
+      const style = `<style>${katexStylesheet()}\n${read('packages/board/board.css')}</style>`;
       if (!html.includes(MARKER)) throw new Error(`index.html has no ${MARKER} to replace`);
-      return html.replace(MARKER, style);
+      return html.replace(MARKER, () => style);
     },
   },
 });
@@ -86,6 +101,7 @@ export default defineConfig(({ isSsrBuild }) => ({
         cssCodeSplit: false,
         modulePreload: false,
         assetsDir: '.',
+        chunkSizeWarningLimit: 700,
         rollupOptions: { output: { entryFileNames: 'board.js' } },
       },
 }));

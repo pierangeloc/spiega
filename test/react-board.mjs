@@ -105,7 +105,7 @@ test('an empty transcript says so, as the old rail does', () => {
 test('the steps strip says where the flow is, and walks it', () => {
   const store = fixtureStore(true);
   assert.ok(renderBoard(store).includes('<span class="n" id="stepn">7 steps</span>'));
-  assert.ok(renderBoard(store).includes('press → to walk the flow'));
+  assert.ok(renderBoard(store).includes('Press → to walk the flow'));
 
   store.dispatch({ type: 'stepNext' });
   const walked = renderBoard(store);
@@ -198,7 +198,7 @@ test('replay control stops narration and displays replay captions', () => {
   store.dispatch({ type: 'replayStart' });
   assert.deepEqual(store.cmds.map(c => c.type), ['narratorStop', 'scheduleReplayStep']);
   assert.equal(store.getSnapshot().playback.tapePlaying, false);
-  assert.ok(!renderBoard(store).includes('the board is empty'), 'replay is not an empty-board invitation');
+  assert.ok(!renderBoard(store).includes('The board is empty'), 'replay is not an empty-board invitation');
   store.dispatch({ type: 'setCaption', caption: { text: 'Replay words', problem: false } });
   assert.ok(renderBoard(store).includes('class="caption on" id="caption">Replay words'));
 });
@@ -560,12 +560,46 @@ test('a live board draws what the stream sends, and says when it is cut off', ()
 
 test('the page the server hands out is one file', () => {
   const html = page();
-  const fetched = [...html.matchAll(/\s(?:src|href)="(?!data:)([^"]+)"/g)].map(m => m[1]);
+  const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  const fetched = [...markup.matchAll(/\s(?:src|href)="(?!data:)([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(fetched, [], 'the page must fetch nothing to draw itself');
   assert.ok(html.includes('<script type="module">'), 'the bundle is inline');
-  assert.ok(/--rail:\s*310px/.test(html), 'it carries board.html\'s own stylesheet');
+  assert.ok(/--rail:\s*340px/.test(html), 'it carries board.html\'s own stylesheet');
+  assert.ok(html.includes('--sans:'), 'prose uses humanist sans');
+  assert.ok(html.includes('data:font/woff2;base64,'), 'KaTeX fonts are inlined offline');
+  assert.ok(!/url\(fonts\//.test(html), 'no uninlined KaTeX font URLs remain');
   assert.ok(html.includes('#root{display:contents}'),
     'the mount point hands its children to body\'s grid');
+});
+
+test('KaTeX renders \\frac, \\int, \\sum, \\vec identically on the board and inline in the transcript (#231)', () => {
+  const exprs = [
+    '\\frac{P^{-}}{P^{-} + R}',
+    '\\int_0^v v\\,d(\\gamma m v)',
+    '\\sum_{i=1}^n x_i',
+    '\\vec{E} = -\\nabla \\phi',
+  ];
+  const ops = [
+    ...exprs.map((label, i) => ({ op: 'node', id: `f${i}`, kind: 'formula', label })),
+    ...exprs.map((expr, i) => ({ op: 'say', text: `Formula ${i}: $${expr}$ and \`$HOME\` costs $5 and $10.` })),
+    { op: 'say', text: 'Display form: $$E = m c^2$$' },
+  ];
+  const store = createFixtureStore({ ops, init: { exported: true } });
+  const html = renderBoard(store);
+
+  // Extract each formula overlay's KaTeX HTML and each transcript card's KaTeX HTML.
+  for (let i = 0; i < exprs.length; i++) {
+    const boardMatch = html.match(new RegExp(`data-formula="f${i}"[^>]*>(<span class="katex">[\\s\\S]*?</span>)</div>`));
+    assert.ok(boardMatch, `board formula f${i} renders KaTeX`);
+    const lineMatch = html.match(new RegExp(`data-line="${i}"[^>]*>[\\s\\S]*?<span class="said-body">([\\s\\S]*?)</span></div>`));
+    assert.ok(lineMatch, `transcript line ${i} rendered`);
+    assert.ok(lineMatch[1].includes(boardMatch[1]),
+      `transcript inline math for ${exprs[i]} renders identical KaTeX to the board formula`);
+    assert.ok(lineMatch[1].includes('<code>$HOME</code>'), 'code spans are not parsed as math');
+    assert.ok(lineMatch[1].includes('$5 and $10'), 'currency amounts are not parsed as math');
+  }
+  const displayMatch = html.match(new RegExp(`data-line="${exprs.length}"[^>]*>[\\s\\S]*?<span class="said-body">([\\s\\S]*?)</span></div>`));
+  assert.ok(displayMatch && displayMatch[1].includes('katex-display'), '$$...$$ renders display-mode KaTeX');
 });
 
 test('the page reaches no dagre', () => {

@@ -1,11 +1,27 @@
-/* The transcript's one typographic liberty: backticks become code, double
-   asterisks become bold, and `&` and `<` are escaped first so a line about
-   software cannot write markup into the rail. The snapshot has this too —
-   three lines each, because what reads them is two different kinds of
-   output. This is the board page's. */
+/* The transcript's inline typography (#231): backticks become code, `$...$`
+   and `$$...$$` become KaTeX math (matching `formula` nodes on the board),
+   double asterisks become bold, and `&` and `<` are escaped first so prose
+   about software cannot write markup into the rail. */
+import { renderKatex } from './katex.js';
+
+const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const formatProse = (s: string): string => s
+  .split(/(\$\$[^$\n]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$)/g)
+  .map(part => {
+    if (part.length > 4 && part.startsWith('$$') && part.endsWith('$$')) {
+      return renderKatex(part.slice(2, -2).trim(), true);
+    }
+    if (part.length > 2 && part.startsWith('$') && part.endsWith('$')) {
+      return renderKatex(part.slice(1, -1), false);
+    }
+    return escapeHtml(part).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  })
+  .join('');
 
 export const mdish = (s: string): string => s
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/`([^`]+)`/g, '<code>$1</code>')
-  .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  .split(/(`[^`]+`)/g)
+  .map(part => part.startsWith('`') && part.endsWith('`')
+    ? `<code>${escapeHtml(part.slice(1, -1))}</code>`
+    : formatProse(part))
+  .join('');

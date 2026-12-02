@@ -22,6 +22,7 @@ import type { Msg } from '../app/msg.js';
 import { Steps } from './Steps.js';
 import { panTransform, panTransition, stageRender } from './drawing.js';
 import { InkMemory } from './ink-memory.js';
+import { renderKatex } from './katex.js';
 import { mdish } from './text.js';
 
 export function Stage({ model, dispatch }: {
@@ -96,7 +97,12 @@ export function Stage({ model, dispatch }: {
     const seen = ink.current.surface(key);
     if (!drawing) { seen.clear(); return; }
     const leads = new Set((currentSurface(model)?.flow ?? []).flatMap(step => litKeys(step)));
-    el.querySelectorAll<SVGGElement>('g[data-node]').forEach(g => g.classList.toggle('go', leads.has(g.dataset.node ?? '')));
+    const formulaIds = new Set((currentSurface(model)?.nodes ?? []).filter(n => n.kind === 'formula').map(n => n.id));
+    el.querySelectorAll<SVGGElement>('g[data-node]').forEach(g => {
+      const id = g.dataset.node ?? '';
+      g.classList.toggle('go', leads.has(id));
+      g.classList.toggle('has-katex', formulaIds.has(id));
+    });
     const groups = [...el.querySelectorAll<SVGGElement>('[data-node],[data-boundary],[data-edge]')]
       .sort((a, b) => rank(a) - rank(b));
     const pending = groups.filter(g => !seen.has(groupKey(g)));
@@ -156,11 +162,33 @@ export function Stage({ model, dispatch }: {
           transform: panTransform(model.camera.view),
           transition: panTransition(model.camera.smooth),
         }}
-        dangerouslySetInnerHTML={{ __html: drawing?.svg ?? '' }}
-      />
+      >
+        <div className="pan-svg" dangerouslySetInnerHTML={{ __html: drawing?.svg ?? '' }} />
+        {drawing && surface ? surface.nodes
+          .filter(n => n.kind === 'formula' && drawing.boxes[n.id])
+          .map(n => {
+            const box = drawing.boxes[n.id];
+            const dim = drawing.svg.includes(`data-node="${n.id}" data-dim="1"`);
+            const subH = n.sub ? 18 : 0;
+            return (
+              <div
+                key={n.id}
+                className={`formula-katex${dim ? ' dim' : ''}`}
+                data-formula={n.id}
+                style={{
+                  left: `${drawing.offset.x + box.x}px`,
+                  top: `${drawing.offset.y + box.y}px`,
+                  width: `${box.w}px`,
+                  height: `${box.h - subH - 7}px`,
+                }}
+                dangerouslySetInnerHTML={{ __html: renderKatex(n.label || '', false) }}
+              />
+            );
+          }) : null}
+      </div>
       {drawing || model.replay.active ? null : (
         <div className="blank" id="blank">
-          <div className="k">the board is empty</div>
+          <div className="k">The board is empty</div>
           <div><code>{`spiega draw '{"op":"node","label":"API Gateway","kind":"gateway"}'`}</code></div>
         </div>
       )}
@@ -235,8 +263,8 @@ export function Stage({ model, dispatch }: {
           <div className={`menu${model.exportMenuOpen ? ' open' : ''}`} id="exports">
             <button className="btn tool" id="snap" title="download this board as one interactive file" aria-label="export this board" aria-haspopup="true" aria-expanded={model.exportMenuOpen} onClick={() => dispatch({ type: 'toggleExportMenu' })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v7.2M5 6.4 8 9.6l3-3.2M3 11v2.2h10V11"/></svg></button>
             <div className="sheet">
-              <button className="btn" id="snap-all" onClick={() => dispatch({ type: 'requestExport', scope: 'all' })}>whole board</button>
-              <button className="btn" id="snap-chapter" onClick={() => dispatch({ type: 'requestExport', scope: 'chapter' })}>this chapter</button>
+              <button className="btn" id="snap-all" onClick={() => dispatch({ type: 'requestExport', scope: 'all' })}>Whole board</button>
+              <button className="btn" id="snap-chapter" onClick={() => dispatch({ type: 'requestExport', scope: 'chapter' })}>This chapter</button>
             </div>
           </div>
         )}

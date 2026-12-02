@@ -87,14 +87,17 @@ const makeApp = () => {
    elements that load a document. A `data:` URL is the file itself, and a
    fragment — `#hand`, or `%23g` inside an inlined SVG — points into it. */
 const outsideReferences = html => {
+  // Strip inline script bodies (keeping the opening <script ...> tag) so JS
+  // string literals inside bundled libraries like KaTeX are not mistaken for HTML attributes.
+  const markup = html.replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, '$1$2');
   const found = [];
-  for (const m of html.matchAll(/\s(?:href|src|xlink:href|srcset|action|formaction|poster|background)\s*=\s*(['"])(.*?)\1/gis)) {
+  for (const m of markup.matchAll(/\s(?:href|src|xlink:href|srcset|action|formaction|poster|background)\s*=\s*(['"])(.*?)\1/gis)) {
     found.push(m[2]);
   }
-  for (const m of html.matchAll(/url\(\s*(['"]?)([^'")]*)/gi)) found.push(m[2]);
-  for (const m of html.matchAll(/@import\s+(['"]?)([^'";\s]*)/gi)) found.push(m[2] || '@import');
-  for (const m of html.matchAll(/<(iframe|object|embed|base|frame)\b/gi)) found.push(`<${m[1]}>`);
-  if (/http-equiv\s*=\s*['"]?refresh/i.test(html)) found.push('meta refresh');
+  for (const m of markup.matchAll(/url\(\s*(['"]?)([^'")]*)/gi)) found.push(m[2]);
+  for (const m of markup.matchAll(/@import\s+(['"]?)([^'";\s]*)/gi)) found.push(m[2] || '@import');
+  for (const m of markup.matchAll(/<(iframe|object|embed|base|frame)\b/gi)) found.push(`<${m[1]}>`);
+  if (/http-equiv\s*=\s*['"]?refresh/i.test(markup)) found.push('meta refresh');
   return found.filter(ref => !/^(data:|#|%23)/i.test(ref.trim()));
 };
 
