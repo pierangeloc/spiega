@@ -76,6 +76,9 @@ export function Rail({ model, dispatch }: {
         // A line that names a step is a way into that step: the reader has just
         // read the words, and the hop they are about is one click away.
         if (step != null) classes.push('go');
+        // Group consecutive lines of the same step under one header, unless a
+        // phase heading starts a new section right above this line.
+        const showTag = step != null && (Boolean(run) || i === 0 || states[i - 1]?.step !== step);
         return (
           <Fragment key={i}>
             {run ? (
@@ -90,7 +93,7 @@ export function Rail({ model, dispatch }: {
               title={step == null ? '' : `step ${step + 1} — click to walk it`}
               onClick={() => dispatch({ type: 'clickLine', line: i, step })}
             >
-              {step == null ? null : <span className="tag">step {step + 1}</span>}
+              {showTag ? <span className="tag">step {step + 1}</span> : null}
               {marks[i] === 'now' && model.playback.wordOffset != null
                 ? <span className="said-body">{spokenWords(line.text, model.playback.wordOffset)}</span>
                 : <span className="said-body" dangerouslySetInnerHTML={{ __html: mdish(line.text) }} />}

@@ -71,6 +71,35 @@ const boxes = (surface: Surface): Map<string, string> => {
   return out;
 };
 
+/* A chapter left unnamed still needs something legible on its tab and map card.
+   Prefer an explicit title, then 'being drawn' for the live surface, then a
+   shortened opening line from its transcript, and finally "Chapter N" rather
+   than a shouting "untitled". */
+export function chapterTitle(
+  title: string | null | undefined,
+  transcript: readonly { readonly text?: string }[] | undefined,
+  n: number,
+  live: boolean,
+): string {
+  const clean = (title ?? '').trim();
+  if (clean) return clean;
+  if (live) return 'being drawn';
+  const first = (transcript?.[0]?.text ?? '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\\([*_~$[\]`\\])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (first) {
+    const cap = 44;
+    if (first.length <= cap) return first;
+    const cut = first.slice(0, cap);
+    const space = cut.lastIndexOf(' ');
+    return `${(space > 20 ? cut.slice(0, space) : cut).replace(/[.,;:!?-]+$/, '')}…`;
+  }
+  return `Chapter ${n}`;
+}
+
 /**
  * The whole explanation at a glance: every chapter, and the links between the
  * ones that share a box. The live chapter is a card like any other — it is
@@ -83,11 +112,12 @@ export function boardMap(board: Board | null | undefined): BoardMap {
   /* The live chapter's name is `board.chapter`; `board.title` names the whole
      explanation and would put the board's own heading on one card. */
   const push = (surface: Surface, i: number | null, live: boolean, title: string) => {
+    const n = all.length + 1;
     all.push({
       surface,
       card: {
-        i, n: all.length + 1,
-        title: title || (live ? 'being drawn' : 'untitled'),
+        i, n,
+        title: chapterTitle(title, surface.transcript, n, live),
         live,
         nodes: (surface.nodes || []).length,
         edges: (surface.edges || []).length,
