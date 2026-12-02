@@ -146,10 +146,10 @@ export function createServer({ board = null, name = DEFAULT_BOARD, persist = fal
      one-off renders stay in memory; `startBoard` turns persistence on. */
   const boards = new Map<string, HeldBoard>();
 
-  const load = (nm: string): Loaded => {
+  const load = (nm: string, boardCwd: string | null = cwd): Loaded => {
     if (!persist) return { board: emptyBoard(), lines: 0, tail: true };
     try {
-      const loaded = restoreBoard(boardFile(nm));
+      const loaded = restoreBoard(boardFile(nm), boardCwd);
       /* Lines this build could not draw are left out rather than taken as the
          whole log's failure (see packages/core/src/schema/log.ts), so this is
          the only place anyone is told. One sentence with the first reason in
@@ -181,7 +181,7 @@ export function createServer({ board = null, name = DEFAULT_BOARD, persist = fal
       if (boardCwd && !held.cwd) held.cwd = boardCwd;
       return held;
     }
-    const loaded: Loaded = b ? { board: b, lines: 0, tail: true } : load(nm);
+    const loaded: Loaded = b ? { board: b, lines: 0, tail: true } : load(nm, boardCwd);
     const entry: HeldBoard = { name: nm, board: loaded.board, events: null, started: Date.now(), log: null, cwd: boardCwd };
     boards.set(nm, entry);
     if (persist && !loaded.unreadable) {

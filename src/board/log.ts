@@ -12,6 +12,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 import type { Op } from '@spiega/core';
+import { enrichBodyRefs } from './code-ref.js';
 import { emptyBoard, applyOps, LOG_CAP, type Board } from './state.js';
 
 /* ---------- the log on disk ----------
@@ -51,11 +52,14 @@ const schema = (): LogSchema =>
 
 export const boardOfLog = (file: string): string => path.basename(file).replace(/\.jsonl$/, '');
 
-export const restoreBoard = (file: string): RestoredBoard => {
+export const restoreBoard = (file: string, cwd: string | null = null): RestoredBoard => {
   const { ops: raw, tail } = readBoardLog(file);
   const { ops, refused } = schema().decodeLog(boardOfLog(file), raw);
   const board = emptyBoard();
-  applyOps(board, ops);
+  /* Backfill missing `_snippet`s for refs saved before capture existed or by
+     an older server that could not resolve the path. Zero I/O when every ref
+     already carries its snippet (or there are no refs). */
+  applyOps(board, enrichBodyRefs(ops, cwd));
   /* `lines` counts what is on the board, not what is in the file: it is what
      compaction weighs against LOG_CAP. `refused` is the difference, and the
      caller says it out loud — a board short of a few of its own lines looks

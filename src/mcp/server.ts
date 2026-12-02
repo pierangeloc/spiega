@@ -148,7 +148,7 @@ const TOOLS = [
     description:
       'Put a line of your explanation on the board\'s transcript, beside the drawing. ' +
       'Use it the way you would talk while drawing: one short sentence at a time, as you draw the thing it is about. ' +
-      'Supports **bold** and `code`.\n' +
+      'Supports **bold**, `code`, and inline math (`$...$` or `$$...$$`, typeset with KaTeX).\n' +
       'If the line explains one step of the flow, pass `step` (the number as it appears on the board). ' +
       'The transcript then lights that line when that step is lit, and the rest of the script recedes \u2014 ' +
       'so walking 1/6 to 6/6 moves the reader through the words and the picture together. ' +
@@ -181,9 +181,11 @@ const TOOLS = [
       '  {"op":"say","text":"The gateway checks the token first.","step":2}   step: the line explains that step\n' +
       '  {"op":"tag","match":"Flyway V25","step":6}   ties a line said earlier; step:null unties it\n' +
       '  {"op":"title","text":"Placing an order"}\n' +
-      'A formula label is a LaTeX subset — superscripts, \\frac, \\sqrt, \\vec, Greek, the usual operators — written bare: ' +
-      'there are no delimiters, so $...$ or \\(...\\) around it is drawn as the dollars and brackets you typed. ' +
-      'Spacing is derived as in LaTeX, so a+b and a + b set the same way.\n' +
+      'Any node, note, or edge can carry `"ref":{"file":"path/to/File.ts","lines":[54,68]}` (or `"line":54`) to render a ' +
+      'clickable pill that opens a syntax-highlighted source peek captured from the local working tree.\n' +
+      'A formula label is LaTeX (typeset with KaTeX on the live board and in interactive exports; static SVG snapshots ' +
+      'fall back to a smaller subset) written bare: there are no delimiters, so $...$ or \\(...\\) around it is drawn as ' +
+      'the dollars and brackets you typed.\n' +
       'Columns are derived from the edges, so draw a node and then the edge into it and it lands in the right place. ' +
       'Draw a few things at a time as you explain them — not the whole diagram in one call.\n' +
       'The reply says what the drawing came out like, since you cannot see it: a line such as ' +
@@ -196,7 +198,7 @@ const TOOLS = [
   {
     name: 'board_step',
     description:
-      'Light up one step of the flow on the board: its line turns orange, both ends get a halo, ' +
+      'Light up one step of the flow on the board: its line turns magenta, both ends get a halo, ' +
       'everything else dims, and the lines of the script tagged with this step light with it. ' +
       'Walk these in time with what you are saying, and pass `step` to board_say so the words follow. ' +
       'Omit `step` to clear the highlight.',

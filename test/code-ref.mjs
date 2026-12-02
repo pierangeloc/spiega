@@ -14,6 +14,7 @@ import {
 } from '../src/board/code-ref.js';
 import { createServer } from '../src/board/server.js';
 import { exportHTML } from '../src/board/export.js';
+import { restoreBoard } from '../src/board/log.js';
 import { emptyBoard, applyOps } from '../src/board/state.js';
 import { createStore, init, update } from '../packages/board/src/index.js';
 import { renderBoard } from '../support/board-view.js';
@@ -239,6 +240,37 @@ await test('CodePeek state, SSR pills, popover rendering, and export privacy tog
   // Direct exportHTML stripSnippets option works
   const exported = exportHTML(board, { stripSnippets: true });
   assert.ok(!exported.includes('"_snippet"'));
+});
+
+await test('restoreBoard backfills missing snippets for saved ops', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spiega-ref-restore-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    const absFile = path.join(dir, 'src', 'worker.ts');
+    fs.writeFileSync(absFile, 'export function run(x: number): number {\n  return x + 1;\n}\n', 'utf8');
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+    execFileSync('git', ['add', 'src/worker.ts'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: dir });
+
+    const logFile = path.join(dir, 'saved.jsonl');
+    fs.writeFileSync(logFile, JSON.stringify({
+      op: 'node',
+      id: 'w',
+      label: 'Worker',
+      kind: 'service',
+      ref: { file: absFile, lines: [1, 3] },
+    }) + '\n', 'utf8');
+
+    const { board } = restoreBoard(logFile);
+    assert.equal(board.nodes.length, 1);
+    assert.equal(board.nodes[0].ref?.file, 'src/worker.ts');
+    assert.equal(board.nodes[0].ref?._snippet?.lang, 'typescript');
+    assert.equal(board.nodes[0].ref?._snippet?.lines.length, 3);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 console.log(`  ${passed} code-ref checks passed`);
