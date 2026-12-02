@@ -229,6 +229,14 @@ await test('CodePeek state, SSR pills, popover rendering, and export privacy tog
   store.dispatch({ type: 'keyDown', key: 'Escape' });
   assert.equal(store.getSnapshot().codePeek, null, 'Escape dismisses CodePeek');
 
+  // Switching chapters or opening the map closes CodePeek
+  store.dispatch({ type: 'openCodePeek', ref, label: 'Billing' });
+  store.dispatch({ type: 'selectChapter', chapter: null });
+  assert.equal(store.getSnapshot().codePeek, null, 'switching chapter dismisses CodePeek');
+  store.dispatch({ type: 'openCodePeek', ref, label: 'Billing' });
+  store.dispatch({ type: 'openMap' });
+  assert.equal(store.getSnapshot().codePeek, null, 'opening map dismisses CodePeek');
+
   // Toggle stripSnippets flows into exportBoard command
   let model = store.getSnapshot();
   [model] = update(model, { type: 'toggleExportStripSnippets' });

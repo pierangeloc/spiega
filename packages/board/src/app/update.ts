@@ -204,6 +204,7 @@ function selectChapter(model: Model, rawChapter: ChapterRef, keepTape = false): 
     viewing: chapter,
     chapterStep,
     mapOpen: false,
+    codePeek: null,
     changed: removeChanged(model.changed, chapter),
   };
 
@@ -226,7 +227,7 @@ function selectChapter(model: Model, rawChapter: ChapterRef, keepTape = false): 
 
 function openMap(model: Model, keepTape = false): UpdateResult {
   if (model.replay.active) return noCmds(model);
-  let nextModel: Model = { ...model, mapOpen: true };
+  let nextModel: Model = { ...model, mapOpen: true, codePeek: null };
   const cmds: Cmd[] = [];
   if (!keepTape) {
     const tapeWhole = worthAnOutline(model.board);
