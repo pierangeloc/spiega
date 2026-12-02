@@ -191,9 +191,9 @@ await test('the index lists saved boards, marked as not open', async () => {
     const r = await fetch(a.root + '/', { redirect: 'manual' });
     assert.equal(r.status, 200, 'one open board beside a saved one is a list, not a redirect');
     const html = await r.text();
-    assert.match(html, /href="\/b\/index-open\/"/);
-    assert.match(html, /href="\/b\/index-saved\/"/);
-    assert.match(html, /index-saved<\/a> <span[^>]*>closed</);
+    assert.match(html, /href="\/b\/index-open\/"[^>]*data-status="open"/);
+    assert.match(html, /href="\/b\/index-saved\/"[^>]*data-status="closed"/);
+    assert.match(html, /href="\/b\/index-saved\/"[\s\S]*?<span class="badge closed">closed<\/span>/);
   } finally { await a.close(); }
 });
 

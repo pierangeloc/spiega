@@ -14,10 +14,11 @@ import path from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { SpiegaConfig, type SpiegaConfigShape } from './config.js';
-import { enrichBodyRefs, pictures, type Board, type ExportOptions, type Measured } from './board.js';
+import { applyOps, emptyBoard, enrichBodyRefs, pictures, type Board, type ExportOptions, type Measured } from './board.js';
 import {
   ApplyFailed, BoardNotFound, InvalidJson, NoSuchChapter, NotJson, RenderFailed, messageOf, reply,
 } from './errors.js';
+import { renderSwitchboardHtml } from './index-page.js';
 import { draw, settle } from './ops.js';
 import { SecurityMiddleware, isJsonContentType } from './security.js';
 import { BoardStore, type BoardEntry } from './store.js';
@@ -67,17 +68,8 @@ const renderIndex = (
       status: 302,
     });
   }
-  const row = (n: string, note = '') =>
-    `<li><a href="/b/${encodeURIComponent(n)}/">${esc(n)}</a>${note}</li>`;
-  const rows = open.map((e) => row(e.name)).join('');
-  const closed = saved
-    .map((s) => row(s.name, ` <span style="color:#777">closed</span>`))
-    .join('');
-  const html =
-    `<!doctype html><meta charset=utf-8><title>spiega boards</title>` +
-    `<body style="font:14px system-ui;padding:3rem"><h1 style="font-weight:600">spiega</h1>` +
-    (rows || closed ? `<ul>${rows}${closed}</ul>` : `<p>No boards yet.`);
-  return HttpServerResponse.text(html, { status: 200, contentType: 'text/html' });
+  const html = renderSwitchboardHtml(open, saved);
+  return HttpServerResponse.text(html, { status: 200, contentType: 'text/html; charset=utf-8' });
 };
 
 const missingBoardJson = (name: string): HttpServerResponse.HttpServerResponse =>
@@ -431,6 +423,74 @@ export const RenderRoutes = HttpRouter.use((router) =>
         const { renderSVG } = yield* loaded;
         const { svg } = yield* rendering(() => renderSVG(board, { margin: 16, active: board.active }));
         return HttpServerResponse.text(svg, { status: 200, contentType: 'image/svg+xml' });
+      })),
+    );
+
+    /* Lightweight thumbnail for the switchboard (#61). Renders open boards from
+       memory and closed boards from their .jsonl log without reopening them
+       into the live store, cached by (file, mtimeMs). */
+    const thumbCache = new Map<string, string>();
+    const EMPTY_THUMB = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><text x="120" y="64" text-anchor="middle" fill="#6f675a" font-family="ui-monospace,SF Mono,Menlo,monospace" font-size="11">empty board</text></svg>`;
+    const thumbOf = (
+      board: Board,
+      renderSVG: Awaited<ReturnType<typeof pictures>>['renderSVG'],
+    ): string => {
+      const surface = board.nodes.length
+        ? board
+        : [...board.chapters].reverse().find((c) => c.nodes.length);
+      if (!surface) return EMPTY_THUMB;
+      const target = surface === board ? board : { ...board, ...surface, active: null };
+      return renderSVG(target, { margin: 12, active: null, hand: false }).svg;
+    };
+
+    yield* router.add(
+      'GET',
+      '/b/:name/thumb.svg',
+      answer(Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        const name = params.name ?? '';
+        const open = store.get(name);
+        if (open) {
+          const { renderSVG } = yield* loaded;
+          const svg = yield* rendering(() => thumbOf(open.board, renderSVG));
+          return HttpServerResponse.text(svg, { status: 200, contentType: 'image/svg+xml' });
+        }
+        const saved = store.listSaved().find((s) => s.name === name);
+        if (!saved) return yield* new BoardNotFound({ name });
+        const cacheKey = `${saved.file}:${saved.written}`;
+        const hit = thumbCache.get(cacheKey);
+        if (hit) {
+          return HttpServerResponse.text(hit, {
+            status: 200,
+            contentType: 'image/svg+xml',
+            headers: { 'cache-control': 'private, max-age=60' },
+          });
+        }
+        const raw = yield* Effect.tryPromise({
+          try: () => fs.readFile(saved.file, 'utf8'),
+          catch: (e) => new RenderFailed({ message: messageOf(e) }),
+        });
+        const { renderSVG } = yield* loaded;
+        const svg = yield* rendering(() => {
+          const board = emptyBoard();
+          const ops: unknown[] = [];
+          for (const line of raw.split('\n')) {
+            if (!line) continue;
+            try { ops.push(JSON.parse(line)); } catch { /* skip malformed line */ }
+          }
+          if (ops.length) applyOps(board, ops);
+          return thumbOf(board, renderSVG);
+        });
+        if (thumbCache.size >= 128) {
+          const oldest = thumbCache.keys().next().value;
+          if (oldest !== undefined) thumbCache.delete(oldest);
+        }
+        thumbCache.set(cacheKey, svg);
+        return HttpServerResponse.text(svg, {
+          status: 200,
+          contentType: 'image/svg+xml',
+          headers: { 'cache-control': 'private, max-age=60' },
+        });
       })),
     );
   }),

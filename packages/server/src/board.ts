@@ -9,7 +9,7 @@
    finds its neighbours by walking up from itself.
    ============================================================ */
 
-export { LOG_CAP, applyOps, boardOps } from '../../../src/board/state.js';
+export { LOG_CAP, applyOps, boardOps, emptyBoard } from '../../../src/board/state.js';
 export type { Board, Chapter, Fresh, Op } from '../../../src/board/state.js';
 export { applySettlingOps, settleOp } from '../../../src/board/settle.js';
 export { enrichBodyRefs } from '../../../src/board/code-ref.js';
