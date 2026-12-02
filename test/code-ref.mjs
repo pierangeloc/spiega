@@ -218,7 +218,13 @@ await test('CodePeek state, SSR pills, popover rendering, and export privacy tog
   assert.ok(htmlOpen.includes('code-line hit'), 'referenced lines are highlighted');
   assert.ok(htmlOpen.includes('Open on GitHub'), 'GitHub link renders when url is present');
 
-  // Escape closes popover
+  // Click same pill again -> closes popover
+  store.dispatch({ type: 'openCodePeek', ref, label: 'Billing' });
+  assert.equal(store.getSnapshot().codePeek, null, 'clicking the same ref pill toggles CodePeek closed');
+
+  // Re-open and verify Escape closes popover
+  store.dispatch({ type: 'openCodePeek', ref, label: 'Billing' });
+  assert.ok(store.getSnapshot().codePeek !== null, 're-opens on next click');
   store.dispatch({ type: 'keyDown', key: 'Escape' });
   assert.equal(store.getSnapshot().codePeek, null, 'Escape dismisses CodePeek');
 

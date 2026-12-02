@@ -845,8 +845,24 @@ function transition(model: Model, msg: Msg): UpdateResult {
     case 'toggleLegend':
       return noCmds({ ...model, legendOpen: !model.legendOpen, exportMenuOpen: false });
 
-    case 'openCodePeek':
-      return noCmds({ ...model, codePeek: { ref: msg.ref, label: msg.label }, exportMenuOpen: false, legendOpen: false });
+    case 'openCodePeek': {
+      const cur = model.codePeek;
+      const same = cur != null && (
+        cur.ref === msg.ref || (
+          cur.ref.file === msg.ref.file &&
+          cur.ref.line === msg.ref.line &&
+          cur.ref.lines?.[0] === msg.ref.lines?.[0] &&
+          cur.ref.lines?.[1] === msg.ref.lines?.[1] &&
+          cur.label === msg.label
+        )
+      );
+      return noCmds({
+        ...model,
+        codePeek: same ? null : { ref: msg.ref, label: msg.label },
+        exportMenuOpen: false,
+        legendOpen: false,
+      });
+    }
 
     case 'closeCodePeek':
       return model.codePeek ? noCmds({ ...model, codePeek: null }) : noCmds(model);
