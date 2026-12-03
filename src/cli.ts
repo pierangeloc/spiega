@@ -114,7 +114,7 @@ const die: (msg: string, code?: number) => never = (msg, code = 1) => { console.
    command and not to its row here is refused before the command runs. */
 const GLOBAL_FLAGS = ['board', 'name'];
 const FLAGS: Record<string, string[]> = {
-  serve: ['port', 'open', 'solo', 'quiet', 'tab', 'size', 'browser'],
+  serve: ['port', 'open', 'solo', 'detach', 'quiet', 'tab', 'size', 'browser'],
   open: ['tab', 'size', 'pos', 'browser', 'new', 'profile'],
   focus: ['tab', 'size', 'browser'],
   install: ['detect', 'list', 'path', 'no-path', 'bin-dir'],
@@ -281,6 +281,7 @@ const HELP = `spiega — a hand-drawn board an agent draws on while it explains
   spiega help <command>         same help, by command name
 
   serve [--port N] [--open]     start the board and keep it running (--solo: own process)
+        [--detach]              in the background, like open does; stop --server ends it
   open [--tab] [--size WxH]     show the board: raise its window, or open one
        [--new]                  a second window of the same board
        [--profile NAME]         judge and frame it by another reading profile
@@ -367,6 +368,7 @@ const FLAG_HELP: Record<string, readonly [string, string]> = {
   port: ['N', 'server port (default: 4777)'],
   open: ['', 'open the browser after serving'],
   solo: ['', 'serve this board in its own process'],
+  detach: ['', 'start the server in the background and return'],
   quiet: ['', 'suppress status output'],
   tab: ['', 'use an ordinary browser tab instead of an app window'],
   size: ['WxH', 'window size, e.g. 1100x900'],
@@ -393,7 +395,7 @@ const FLAG_HELP: Record<string, readonly [string, string]> = {
 };
 
 const COMMAND_HELP: Record<string, readonly [string, string]> = {
-  serve: ['[--port N] [--open]', 'Start the board and keep it running.'],
+  serve: ['[--port N] [--open] [--detach]', 'Start the board and keep it running, or in the background with --detach.'],
   open: ['', 'Raise this board’s window or open one. A saved board is restored as it was.'],
   focus: ['', 'Bring this session’s board to the front, opening it if needed.'],
   install: ['[TARGETS...]', 'Wire spiega into the named agents, or detect installed agents.'],

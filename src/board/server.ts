@@ -901,10 +901,14 @@ export async function resolveBoard(name = boardName(), { start = true }: { start
 
    The name is recomputed from the registry on each poll rather than asked for
    here, because the child decides it — `boardName()` matches a session to the
-   board it owns, and the child is the one that registers the ownership. */
-function spawnServer(): Promise<string | null> {
+   board it owns, and the child is the one that registers the ownership.
+
+   `serve --detach` comes through here too, passing on the flags that shape the
+   server, so a board started by hand and one started by an agent are the same
+   process with the same log. */
+export function spawnServer(args: readonly string[] = []): Promise<string | null> {
   const out = fs.openSync(path.join(process.env.TMPDIR || '/tmp', 'spiega.log'), 'a');
-  const child = spawn(process.execPath, [path.join(ROOT, 'src', 'cli.js'), 'serve', '--quiet'], {
+  const child = spawn(process.execPath, [path.join(ROOT, 'src', 'cli.js'), 'serve', '--quiet', ...args], {
     detached: true, stdio: ['ignore', out, out], env: process.env,
   });
   child.unref();

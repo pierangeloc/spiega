@@ -55,6 +55,7 @@ const serveConfig = {
   port: Flag.String('port').pipe(Flag.optional),
   open: Switch('open'),
   solo: Switch('solo'),
+  detach: Switch('detach'),
   quiet: Switch('quiet'),
   tab: Switch('tab'),
   size: Flag.String('size').pipe(Flag.optional),
@@ -84,11 +85,29 @@ async function serveHandler(cfg: ServeConfig): Promise<void> {
   // handed it too. effect/cli's Int flag would reject those, which is not
   // this migration's business to change.
   const port = Option.getOrElse(Option.map(cfg.port, (s) => Number(s)), () => PORT);
-  const { url, serving } = await startBoard({ name, port, solo: cfg.solo });
-  if (!cfg.quiet) {
-    console.log(serving
-      ? `spiega serving ${url}${cfg.solo ? '  (its own process)' : ''}`
-      : `spiega: board "${name}" is on the server already running — ${url}`);
+  let url: string;
+  if (cfg.detach) {
+    /* The same detached child `open` starts when nothing is running: it
+       serves, or adds the board to the server already up and exits, and
+       either way `spiega stop --server` finds it the usual way. */
+    const { spawnServer } = await import('../../../src/board/server.js');
+    const args = [...Option.match(cfg.port, { onNone: () => [], onSome: (p) => ['--port', p] }), ...(cfg.solo ? ['--solo'] : [])];
+    const started = await spawnServer(args);
+    if (!started) {
+      console.error('spiega serve: could not start a board (see $TMPDIR/spiega.log)');
+      process.exitCode = 1;
+      return;
+    }
+    url = started;
+    if (!cfg.quiet) console.log(`spiega serving ${url}  (in the background — spiega stop --server ends it)`);
+  } else {
+    const board = await startBoard({ name, port, solo: cfg.solo });
+    url = board.url;
+    if (!cfg.quiet) {
+      console.log(board.serving
+        ? `spiega serving ${url}${cfg.solo ? '  (its own process)' : ''}`
+        : `spiega: board "${name}" is on the server already running — ${url}`);
+    }
   }
   if (cfg.open) {
     const { openBoard } = await import('../../../src/board/open.js');
