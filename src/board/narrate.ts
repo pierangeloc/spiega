@@ -37,6 +37,12 @@
       need rebasing onto the whole line.
    3. `cancel()` and an immediate `speak()` race in Chrome and the new
       utterance is dropped. A tick between them is the usual remedy.
+   4. Not every voice reports boundaries. Chrome's network voices — "Google UK
+      English Female" and the rest — speak and end but never fire a word
+      event, so a highlight that waits for one never lights anything. Such a
+      voice gets the words walked at an estimated pace instead, from the
+      moment it starts speaking; the first real boundary retires the estimate
+      for that voice for good.
    ============================================================ */
 
 /* Wrap every word of an element in its own span, numbered by the character
@@ -98,6 +104,15 @@ const GOOD = /siri|samantha|alex|daniel|serena|karen|moira|google (uk|us)/i;
    Both scale with rate, because a pause is a length of speech and not a
    length of time: at 1.5x the words come faster, and a fixed gap starts to
    sound like the tape has stopped. */
+/* A synthesised voice at rate 1 says about fifteen characters a second,
+   spaces included. Only a voice that reports no boundaries is paced by it, and
+   a highlight a little ahead or behind beats one that never moves. */
+const CHARS_PER_SECOND = 15;
+
+/* Where each word of a piece starts, which is what an estimate walks. */
+export const wordStarts = (piece: string): number[] =>
+  [...piece.matchAll(/\S+/g)].map(m => m.index);
+
 const LINE_GAP = 420;      // ms between two lines of the same step
 const STEP_GAP = 1250;     // ms when the next line belongs to a different step
 const CHAPTER_GAP = 2400;  // ms when the board is about to open another chapter
@@ -146,6 +161,7 @@ export function createNarrator({ onState = () => {} }: { onState?: (state: Narra
   let sections: NarratorSection[] = [];  // [{ text, step, chapter, onStart, onWord, onDone }]
   let ended = false;            // the tape ran off its own end, as opposed to being paused
   let token = 0;                // invalidates callbacks from an abandoned run
+  const reports = new Set<string>();  // voices seen firing a word boundary
 
   /* Every English voice the browser offers, likely-good ones first.
 
@@ -215,12 +231,26 @@ export function createNarrator({ onState = () => {} }: { onState?: (state: Narra
         const u = new SpeechSynthesisUtterance(piece);
         if (voice) u.voice = voice;
         u.rate = rate;
+        const name = voice?.name ?? '';
+        const timers: ReturnType<typeof setTimeout>[] = [];
+        const quiet = () => { timers.forEach(clearTimeout); timers.length = 0; };
+        u.onstart = () => {
+          if (mine !== token || reports.has(name)) return;
+          const pace = 1000 / (CHARS_PER_SECOND * rate);
+          for (const at of wordStarts(piece)) {
+            timers.push(setTimeout(() => {
+              if (mine === token && !reports.has(name)) section.onWord?.(start + at);
+            }, at * pace));
+          }
+        };
         u.onboundary = ev => {
           if (mine !== token || ev.name === 'sentence') return;
+          reports.add(name);
+          quiet();
           section.onWord?.(start + (ev.charIndex || 0));
         };
-        u.onend = next;
-        u.onerror = () => resolve(false);
+        u.onend = () => { quiet(); next(); };
+        u.onerror = () => { quiet(); resolve(false); };
         synth.speak(u);
       };
       setTimeout(next, 30);     // Chrome races cancel() with speak()
