@@ -3383,7 +3383,7 @@ await atest('serve and open take the same flags and values through effect/cli (#
     /* serve: --port and --solo reach startBoard, and the line says so. */
     const serveSolo = (board, portArg) => {
       const child = spawn(process.execPath,
-        [path.join(ROOT, 'src/cli.js'), 'serve', '--board', board, '--solo', '--port', portArg],
+        [path.join(ROOT, 'src/cli.js'), 'serve', '--foreground', '--board', board, '--solo', '--port', portArg],
         { env, stdio: ['ignore', 'pipe', 'pipe'] });
       children.push(child);
       return new Promise((resolve, reject) => {

@@ -455,8 +455,10 @@ So: one port, no scanning upward, one copy of the renderer served to every
 board, and every board running the code that is on disk. Starting a board is a
 map entry on a process that is almost certainly already up; the port itself is
 the lock, so two agents drawing at the same moment do not end up with two
-servers. `spiega stop` drops one board and leaves the rest drawing;
-`spiega stop --server` ends the process and everything on it.
+servers. `spiega serve` starts it in the background and returns, as an agent's
+first draw does (`--foreground` holds the terminal instead). `spiega stop` drops
+one board and leaves the rest drawing; `spiega stop --server` ends the process
+and everything on it.
 
 `spiega serve --solo` gives a board its own process and its own port if an
 isolation case ever turns up. Clients cannot tell the difference: the url shape

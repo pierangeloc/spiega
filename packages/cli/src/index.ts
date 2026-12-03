@@ -55,7 +55,7 @@ const serveConfig = {
   port: Flag.String('port').pipe(Flag.optional),
   open: Switch('open'),
   solo: Switch('solo'),
-  detach: Switch('detach'),
+  foreground: Switch('foreground'),
   quiet: Switch('quiet'),
   tab: Switch('tab'),
   size: Flag.String('size').pipe(Flag.optional),
@@ -86,10 +86,12 @@ async function serveHandler(cfg: ServeConfig): Promise<void> {
   // this migration's business to change.
   const port = Option.getOrElse(Option.map(cfg.port, (s) => Number(s)), () => PORT);
   let url: string;
-  if (cfg.detach) {
-    /* The same detached child `open` starts when nothing is running: it
-       serves, or adds the board to the server already up and exits, and
-       either way `spiega stop --server` finds it the usual way. */
+  if (!cfg.foreground) {
+    /* In the background by default, like everything else that starts a
+       board: a terminal held open by a server is a terminal lost. This is the
+       same detached child `open` starts — it runs `serve --foreground` — and
+       it either serves or adds the board to the server already up, so
+       `spiega stop --server` finds it the usual way. */
     const { spawnServer } = await import('../../../src/board/server.js');
     const args = [...Option.match(cfg.port, { onNone: () => [], onSome: (p) => ['--port', p] }), ...(cfg.solo ? ['--solo'] : [])];
     const started = await spawnServer(args);

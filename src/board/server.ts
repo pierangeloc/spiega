@@ -818,7 +818,7 @@ export async function listen(
 /* Serve a board: join the server that is running, or become it.
 
    `serving` tells the caller whether this process is now the one holding the
-   board — `spiega serve` stays alive on true and exits on false, having done
+   board — `spiega serve --foreground` stays alive on true and exits on false, having done
    its job by asking the running server for one more map entry. */
 export async function startBoard(
   { name = boardName(), port = PORT, solo = false }: { name?: string, port?: number, solo?: boolean } = {},
@@ -903,12 +903,13 @@ export async function resolveBoard(name = boardName(), { start = true }: { start
    here, because the child decides it — `boardName()` matches a session to the
    board it owns, and the child is the one that registers the ownership.
 
-   `serve --detach` comes through here too, passing on the flags that shape the
-   server, so a board started by hand and one started by an agent are the same
-   process with the same log. */
+   A plain `spiega serve` comes through here too, passing on the flags that
+   shape the server, so a board started by hand and one started by an agent are
+   the same process with the same log. The child is the one that holds the
+   loop, so it is the one asked for `--foreground`. */
 export function spawnServer(args: readonly string[] = []): Promise<string | null> {
   const out = fs.openSync(path.join(process.env.TMPDIR || '/tmp', 'spiega.log'), 'a');
-  const child = spawn(process.execPath, [path.join(ROOT, 'src', 'cli.js'), 'serve', '--quiet', ...args], {
+  const child = spawn(process.execPath, [path.join(ROOT, 'src', 'cli.js'), 'serve', '--foreground', '--quiet', ...args], {
     detached: true, stdio: ['ignore', out, out], env: process.env,
   });
   child.unref();
