@@ -173,6 +173,7 @@ const TOOLS = [
     description:
       'Add things to the board. Pass one op or several. Ops:\n' +
       `  {"op":"node","id":"gw","kind":"gateway","label":"API Gateway","sub":"authn"}   kinds: ${KINDS.join(', ')}\n` +
+      '  {"op":"node","id":"orders","kind":"service","label":"OrderService","ref":{"file":"src/orders/OrderService.ts","lines":[54,68]}}\n' +
       '  {"op":"edge","from":"gw","to":"orders","label":"gRPC","async":false}\n' +
       '  {"op":"note","label":"retries are capped at 3"}\n' +
       '  {"op":"node","kind":"formula","id":"ke","label":"K = \\\\int_0^v v\\\\,d(\\\\gamma m v)"}\n' +
@@ -181,8 +182,11 @@ const TOOLS = [
       '  {"op":"say","text":"The gateway checks the token first.","step":2}   step: the line explains that step\n' +
       '  {"op":"tag","match":"Flyway V25","step":6}   ties a line said earlier; step:null unties it\n' +
       '  {"op":"title","text":"Placing an order"}\n' +
-      'Any node, note, or edge can carry `"ref":{"file":"path/to/File.ts","lines":[54,68]}` (or `"line":54`) to render a ' +
-      'clickable pill that opens a syntax-highlighted source peek captured from the local working tree.\n' +
+      'If a label is a code identifier (a class, function, file, query or config key in the code you are explaining), ' +
+      'give it a `ref`, as OrderService has above: `"ref":{"file":"path/to/File.ts","lines":[54,68]}` (or `"line":54`) on ' +
+      'any node, note, or edge renders a clickable pill that opens those lines, syntax-highlighted. The pill is the ' +
+      'evidence; line numbers in prose are not. Lines are captured from the local working tree at draw time, so to ' +
+      'explain a PR or branch that is not checked out, ask to check it out first.\n' +
       'A formula label is LaTeX (typeset with KaTeX on the live board and in interactive exports; static SVG snapshots ' +
       'fall back to a smaller subset) written bare: there are no delimiters, so $...$ or \\(...\\) around it is drawn as ' +
       'the dollars and brackets you typed.\n' +

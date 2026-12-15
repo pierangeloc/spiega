@@ -57,9 +57,15 @@ One op at a time, as the thing comes up in what you are saying.
 
 ```bash
 spiega draw '{"op":"node","id":"gw","kind":"gateway","label":"API Gateway","sub":"authn + rate limit"}'
+spiega draw '{"op":"node","id":"orders","kind":"service","label":"OrderService",
+  "ref":{"file":"src/orders/OrderService.ts","lines":[54,68]}}'
 spiega draw '{"op":"edge","from":"gw","to":"orders","label":"gRPC"}'
 spiega say  "The gateway does **authn** and rate limiting, then hands off."
 ```
+
+`OrderService` is a class in the code being explained, so it carries a `ref`:
+the board draws a pill that opens those lines. See
+[Linking to source code](#linking-to-source-code).
 
 `node` kinds, each with its own drawing:
 
@@ -127,8 +133,12 @@ lands where it belongs. Nodes already on the board keep their lane.
 
 ## Linking to source code
 
-When explaining a real codebase or PR, attach an optional `ref` to any `node`,
-`note`, or `edge` instead of writing `LINE 54` in plain text:
+**If a label is a code identifier, it gets a ref.** When a box or arrow is a
+class, function, file, query or config key in the code you are explaining,
+attach a `ref` to its `node`, `note`, or `edge` rather than writing `LINE 54`
+in plain text. The pill is the evidence: it is how the person checks that the
+box says what the code does, and prose line numbers are something they have to
+go and look up.
 
 ```bash
 spiega draw '{"op":"node","id":"billing","label":"Billing","kind":"service",
@@ -141,6 +151,25 @@ board (`Billing.scala:54–68`) that opens a syntax-highlighted source peek —
 with a commit-pinned "Open on GitHub" link when inside a git repo, and an
 export option to strip snippets before sharing outside the team. Use `line`
 for a single line or `lines: [start, end]` for a range.
+
+The lines are read from **the working tree the board's server sees**, at draw
+time. A file that is not there is not an error: the box is drawn with no
+working pill, and nothing in the reply says so. So the code you explain has to
+be the code on disk.
+
+### Explaining a PR or branch
+
+1. **Get the code on disk.** If the branch is not checked out, ask to check it
+   out (or use a worktree) before drawing anything. Refs into a tree that does
+   not have the change open the wrong lines or none.
+2. **Pin what you are reading.** Say the head commit in your first line, so the
+   board and the pills are read against the same change.
+3. **Give every node that is code a ref**, at the lines the change touches.
+4. **Make the flow out of `step` ops** and tag each spoken line with its step
+   (see [Walking a flow](#walking-a-flow)). A `step` on an `edge` op only sets
+   the number on the arrow; it adds no step to walk.
+5. **One chapter per part of the change** that does not share boxes with the
+   rest, rather than one crowded board.
 
 ## When the mathematics is the point
 

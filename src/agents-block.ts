@@ -20,8 +20,11 @@ export const START = '<!-- SPIEGA_START -->';
 export const END = '<!-- SPIEGA_END -->';
 
 /* Short on purpose. This sits in a file the agent reads on every single turn,
-   so it buys its place in tokens: when to draw, the two rules that are easy to
-   get wrong, and where the detail lives.
+   so it buys its place in tokens: when to draw, the rules that are easy to get
+   wrong, and where the detail lives. Code refs are among them because an agent
+   working from this block alone never learnt they existed, and explained a
+   codebase with line numbers in prose beside a board that could have opened
+   them.
 
    The opening is the part that decides whether any of the rest is ever read,
    and it is written against two observed failures. The first: a trigger
@@ -55,7 +58,7 @@ their screen says drawing was an option.
   place anything: columns come from the edges.
 - \`spiega say "..."\` puts a line of your explanation beside the drawing.
 
-Two things that are easy to get wrong and spoil the result:
+Three things that are easy to get wrong and spoil the result:
 
 1. **Tag the lines that explain one step.** \`spiega say "..." --step 3\`, the
    number as it shows on the board. Walking the flow then lights those words
@@ -66,7 +69,13 @@ Two things that are easy to get wrong and spoil the result:
    you said in the order you said it, so narrating by topic makes the step
    numbers read as jumbled. \`spiega script\` checks both, and
    \`spiega tag --match "..." --step N\` fixes it afterwards.
-2. **Never re-draw an explanation to show it again.** The board keeps its own
+2. **If a label is a code identifier, it gets a ref.** A box or arrow that is
+   a class, function, file, query or config key in the code you are explaining
+   carries \`"ref":{"file":"src/orders/Orders.ts","lines":[54,68]}\`, which
+   draws a pill that opens those lines. The pill is the evidence; line numbers
+   in prose are not. Refs read the local working tree, so to explain a PR or
+   branch that is not checked out, ask to check it out before drawing.
+3. **Never re-draw an explanation to show it again.** The board keeps its own
    log: \`spiega replay\` plays the whole session back, words and all.
 
 \`spiega help\` lists the rest. **If an MCP server named spiega is available,
