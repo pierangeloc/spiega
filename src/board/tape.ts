@@ -25,6 +25,7 @@
    No `node:` imports, ever — this is loaded by the browser (see state.js).
    ============================================================ */
 
+import { isRemark } from './remarks.js';
 import { lineStates } from './script.js';
 import { boardMap } from './map.js';
 import type { Board, Chapter } from './state.js';
@@ -64,16 +65,20 @@ export const plain = (s: string): string => String(s ?? '')
 export const ledeText = (title: string | undefined, count: number): string =>
   title ? `${title} — ${count} chapters` : `${count} chapters`;
 
-/* One chapter's script as sections, in the order it was said. */
+/* One chapter's script as sections, in the order it was said. The reader's
+   remarks sit in the same transcript and are not spoken: the narrator reads the
+   explanation, and what somebody wrote back is not part of it. Each section keeps
+   its place in the transcript, so a gap where a remark was is no problem for
+   anything that finds a row by it. */
 export function chapterSections(
   surface: Chapter | Board,
   chapter: number | null,
   card?: number,
 ): Section[] {
   const states = lineStates(surface);
-  return (surface?.transcript || []).map((e, i) => ({
+  return (surface?.transcript || []).flatMap((e, i): Section[] => (isRemark(e) ? [] : [{
     kind: 'line', chapter, card, line: i, text: plain(e.text), step: states[i]?.step ?? null,
-  }));
+  }]));
 }
 
 /* A board's worth of tape is only worth having when there is more than one

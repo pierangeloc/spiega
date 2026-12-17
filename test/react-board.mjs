@@ -96,6 +96,39 @@ test('the transcript rail carries every line, tagged with its step', () => {
   assert.ok(html.includes('It runs again for every fix that arrives.'));
 });
 
+test('the reader\'s remarks sit in the rail in their own voice, and the box to write one is outside the stage', () => {
+  const ops = [
+    { op: 'node', id: 'orders', label: 'Orders' },
+    { op: 'say', text: 'Orders retries three times.' },
+    { op: 'remark', on: 'orders', quote: 'seven', text: 'five, not three' },
+    { op: 'remark', line: 1, text: 'gone soon' },
+    { op: 'unremark', line: 3 },
+  ];
+  const store = createFixtureStore({ ops, railOpen: true });
+  store.dispatch({ type: 'linkChanged', status: 'idle' });
+  let html = renderBoard(store);
+  assert.equal(count(html, 'class="said remark"'), 1, 'one standing, the one taken back is not shown');
+  assert.ok(html.includes('five, not three'));
+  assert.ok(!html.includes('gone soon'));
+  assert.ok(html.includes('those words are no longer there'), 'and it says where it landed');
+  assert.equal(count(html, 'class="remark-add"'), 1, 'a way to remark on the one line that was said');
+  assert.ok(html.includes('class="remark-x"'), 'and a way for the author to take theirs back');
+  assert.ok(!html.includes('id="remark-input"'));
+
+  store.dispatch({ type: 'remarkStart', line: 0, quote: 'three times' });
+  html = renderBoard(store);
+  const stage = html.slice(html.indexOf('id="stage"'), html.indexOf('id="remark-input"'));
+  assert.ok(html.includes('id="remark-input"'));
+  assert.ok(html.indexOf('id="remark-input"') > html.indexOf('</main>'),
+    'a sibling of the page\'s panes, so the stream re-rendering the drawing cannot wipe it');
+  assert.ok(stage.length > 0 && !stage.includes('<textarea'));
+});
+
+test('a file cannot be written on: no remark buttons in an export', () => {
+  const html = renderBoard(fixtureStore(true));
+  assert.ok(!html.includes('remark-add') && !html.includes('remark-mode'));
+});
+
 test('an empty transcript says so, as the old rail does', () => {
   const store = fixtureStore(true);
   store.dispatch({ type: 'stateReceived', board: emptyBoard(), full: true });

@@ -71,13 +71,13 @@ export const isReadRoute = (method: string, pathname: string): boolean => {
   return rest === undefined || rest === '/' || rest === '/state' || rest === '/whoami' || rest === '/events';
 };
 
-/* The routes that change a board: draw, settle and close. POST only; anything
+/* The routes that change a board: draw, settle and close, and the one that moves the remarks watermark. POST only; anything
    else at those paths is somebody else's 404, as it always was. */
 export const isWriteRoute = (method: string, pathname: string): boolean => {
   if (method !== 'POST') return false;
   const m = /^\/b\/([^/]+)(\/.*)?$/.exec(pathname);
   const rest = m?.[2];
-  return rest === '/op' || rest === '/settle' || rest === '/close';
+  return rest === '/op' || rest === '/remarks' || rest === '/settle' || rest === '/close';
 };
 
 /* The routes that draw a board into a file: the export, the snapshot and the

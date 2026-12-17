@@ -26,6 +26,7 @@ import type {
 
 import { KINDS } from '../render/glyphs.js';
 import { resolveProfile, valuesOf } from '../render/reading.js';
+import { isRemark, lineHolding } from './remarks.js';
 import { scriptSteps } from './script.js';
 
 /* The domain, re-exported from where the reducer's callers have always asked
@@ -191,7 +192,7 @@ export const boardHolds = (board: Board): string | null => {
     return `this board already carries an explanation${title ? ` titled ${title}` : ''} — ` +
       `the strip reads ${chapterStrip(board)}.`;
   }
-  const boxes = board.nodes.length, said = board.transcript.length;
+  const boxes = board.nodes.length, said = board.transcript.filter(l => !isRemark(l)).length;
   if (!boxes && !said) return null;
   const parts = [
     boxes ? `${boxes} box${boxes === 1 ? '' : 'es'}` : '',
@@ -737,6 +738,54 @@ function applyOne(board: Board, op: Op, sweep: Sweep, warnings: string[] = []): 
       break;
     }
 
+    /* The reader talking back (#44). Lands in the transcript beside what was
+       said, in the order it happened, with a `by` on it so that everything which
+       counts what was *said* can step round it (see remarks.ts).
+
+       About a box or an arrow (`on`) or a line of the script (`line`), and
+       optionally about some words in it (`quote`). On a script line the quote
+       outranks the number: a number is what the person was looking at, a quote
+       is what they meant, and a say line has no id to be found by. An anchor
+       that matches nothing is not refused — the reader is not mid-sentence and
+       cannot be asked again — it lands and the board says where it ended up
+       (remarks.ts `standing`). */
+    case 'remark': {
+      const text = String(op.text ?? '').trim();
+      if (!text) return { ok: false, error: 'remark: "text" is empty', fresh };
+      const quote = typeof op.quote === 'string' ? op.quote.trim() : '';
+      const entry: TranscriptLine = { text, at: Date.now(), by: 'reader' };
+      if (op.on != null && String(op.on)) entry.on = String(op.on);
+      else if (op.line != null) {
+        const t = board.transcript;
+        let i = Number(op.line) - 1;
+        if (!Number.isInteger(i) || i < 0 || i >= t.length || isRemark(t[i])) {
+          return { ok: false, error: `remark: there is no line ${op.line} of the script to remark on`, fresh };
+        }
+        if (quote) {
+          const held = lineHolding(board, quote, i);
+          if (held >= 0) i = held;
+        }
+        entry.line = i;
+        // the log carries where it landed, so a replay does not have to decide again
+        op = { ...op, line: i + 1 };
+      } else {
+        return { ok: false, error: 'remark: say what it is about \u2014 "on" (a box id, or from>to for an arrow) or "line" (a line of the script)', fresh };
+      }
+      if (quote) entry.quote = quote;
+      board.transcript.push(entry);
+      break;
+    }
+
+    /* A person taking back their own remark. Marked rather than spliced out, so
+       that no line after it renumbers: `tag`, the rail and what an agent was
+       told all count lines. */
+    case 'unremark': {
+      const line = board.transcript[Number(op.line) - 1];
+      if (!line || !isRemark(line)) return { ok: false, error: `unremark: line ${op.line} is not a remark`, fresh };
+      line.gone = true;
+      break;
+    }
+
     /* Tie a line already on the board to a step — or untie it. Lines are said
        as the explanation goes, and which step they turn out to be about is
        often only clear afterwards; without this the only way to fix a tag is
@@ -748,7 +797,7 @@ function applyOne(board: Board, op: Op, sweep: Sweep, warnings: string[] = []): 
       let i = -1;
       if (op.match != null) {
         const needle = String(op.match).toLowerCase();
-        i = t.findIndex(e => e.text.toLowerCase().includes(needle));
+        i = t.findIndex(e => !isRemark(e) && e.text.toLowerCase().includes(needle));
         if (i < 0) return { ok: false, error: `tag: no line matching "${op.match}"`, fresh };
       } else {
         i = Number(op.line) - 1;
@@ -757,9 +806,11 @@ function applyOne(board: Board, op: Op, sweep: Sweep, warnings: string[] = []): 
         }
       }
       const line = t[i];
+      if (isRemark(line)) return { ok: false, error: `tag: line ${i + 1} is the reader's remark, not a line of the script`, fresh };
       // `step: null` or `off` clears, so a wrong tag can be taken back
       const off = op.step === null || op.step === 'off' || op.step === false;
-      delete line.step; delete line.edge;
+      delete line.step; delete line.edge; delete line.untied;
+      if (off) line.untied = true;
       if (!off && op.step != null && Number.isFinite(Number(op.step))) line.step = Math.max(0, Number(op.step) - 1);
       if (!off && op.edge) line.edge = String(op.edge);
       break;
@@ -1050,11 +1101,20 @@ function surfaceOps(s: Chapter | Board, at: (number | null)[] = []): Op[] {
   for (const [id, label] of Object.entries(s.groups || {})) ops.push({ op: 'group', id, label });
   if (s.flow.length) ops.push({ op: 'flow', steps: s.flow.slice() });
   for (const [i, line] of s.transcript.entries()) {
+    if (isRemark(line)) {
+      ops.push({ op: 'remark', text: line.text,
+        ...(line.on != null ? { on: line.on } : {}),
+        ...(line.line != null ? { line: line.line + 1 } : {}),
+        ...(line.quote ? { quote: line.quote } : {}) });
+      if (line.gone) ops.push({ op: 'unremark', line: i + 1 });
+      continue;
+    }
     const say: SayOp = { op: 'say', text: line.text };
     const step = line.step ?? at[i];
     if (step != null) say.step = step + 1;
     if (line.edge) say.edge = line.edge;
     ops.push(say);
+    if (line.untied) ops.push({ op: 'tag', line: i + 1, step: null });
   }
   if (s.settled) ops.push({ op: 'settle', positions: { ...s.placed },
     routes: Object.fromEntries(s.edges.filter(e => e.via?.length).map(e => [edgeId(e), (e.via || []).map(p => ({ ...p }))])),

@@ -209,6 +209,33 @@ const CalloutOp = Schema.Struct({
   wrap: num,
 });
 
+/* The reader talking back (#44). A remark is written by the person looking at
+   the board, never by the agent that drew it, so it is its own op rather than a
+   callout with a flag: nothing the agent can send removes one, and it is not
+   advertised to the agent as something to draw (tools/op-schema.js).
+
+   `on` and not `at`, though a callout says `at`. Every log entry is stamped
+   with `at: Date.now()` as it is recorded, so a field called `at` is overwritten
+   by the clock the moment the op is logged.
+
+   Anchored to a box or an arrow by `on` (an id, or `from>to`), or to a line of
+   the script by `line` (counted from 1 as the rail shows them), and optionally
+   to some of its words by `quote`. A quote, never an offset: an offset breaks
+   silently under any redraw, and a quote that stops matching degrades to its
+   parent and says so. */
+const RemarkOp = Schema.Struct({
+  op: Schema.Literal('remark'),
+  on: str,
+  line: num,
+  quote: str,
+  text: Schema.String,
+});
+
+/* A person taking back their own remark. `line` is the remark's place in the
+   script, as the rail counts it. Nothing advertises this to an agent: an agent
+   answers a remark and never deletes one. */
+const UnremarkOp = Schema.Struct({ op: Schema.Literal('unremark'), line: Num });
+
 /* A hop of the flow. `step` is what is drawn in the tag, which is a label and
    not an index — a hop numbered `2a` is somebody's perfectly good
    explanation. */
@@ -340,6 +367,8 @@ export const OPS = {
   edge: EdgeOp,
   boundary: BoundaryOp,
   callout: CalloutOp,
+  remark: RemarkOp,
+  unremark: UnremarkOp,
   step: StepOp,
   group: GroupOp,
   flow: FlowOp,

@@ -17,7 +17,7 @@
    ============================================================ */
 
 import { roughLine, stroke, fill, text, waver, smooth, wrapText } from './ink.js';
-import { INK, ACCENT, MUTED, EDGE_DIM } from './theme.js';
+import { INK, ACCENT, SHADOW, MUTED, EDGE_DIM } from './theme.js';
 import { wireCuts, toLine } from './geom.js';
 import type { Rect } from './geom.js';
 import type { Pt } from './ink.js';
@@ -63,6 +63,10 @@ type Tip = { x: number, y: number, kind: string };
 type Placed = {
   c: Callout, tip: Tip, side: string, lines: string[],
   w: number, h: number, cx: number, cy: number, box: Rect,
+  /* A remark's lines, by what they are: the words it picked out lead, and what
+     the board has to confess about where it landed closes. Both are drawn
+     quieter than what the reader typed. */
+  quoted: number, noted: number,
 };
 
 /* Where the leader points, and from which direction. A node is aimed at the
@@ -109,7 +113,14 @@ function place(c: Callout, boxes: Record<string, Box>, planned: Route[], side: s
   const tip = target(c, boxes, planned, side);
   if (!tip) return null;
 
-  const lines = wrapText(String(c.label || ''), c.wrap || 22, 4);
+  /* A callout is the agent's aside and is cut off at four lines; a remark is
+     what a person typed and is never cut off. The quote it picked out leads, and
+     whatever the board has to confess about where it landed closes it. */
+  const quoted = c.by === 'reader' && c.quote ? wrapText(`\u201c${c.quote}\u201d`, c.wrap || 22, Infinity) : [];
+  const noted = c.by === 'reader' && c.note ? wrapText(`(${c.note})`, c.wrap || 22, 3) : [];
+  const lines = c.by === 'reader'
+    ? [...quoted, ...wrapText(String(c.label || ''), c.wrap || 22, Infinity), ...noted]
+    : wrapText(String(c.label || ''), c.wrap || 22, 4);
   const w = Math.max(...lines.map(l => l.length)) * CHAR;
   const h = lines.length * LINE;
 
@@ -118,7 +129,7 @@ function place(c: Callout, boxes: Record<string, Box>, planned: Route[], side: s
   const cy = tip.y + dir[1] * lead + Math.sign(dir[1]) * h / 2 + (dir[0] ? slide : 0);
 
   return {
-    c, tip, side, lines, w, h, cx, cy,
+    c, tip, side, lines, w, h, cx, cy, quoted: quoted.length, noted: noted.length,
     box: { x: cx - w / 2, y: cy - h / 2, w, h },
   };
 }
@@ -238,11 +249,26 @@ export function drawCallout(p: Placed, { state = 'idle' }: { state?: string } = 
   const dim = state === 'dim' ? EDGE_DIM : 1;
   const top = cy - h / 2 + 11;
 
-  return `<g data-callout="${p.c.id}" opacity="${dim}">` +
-    stroke(smooth(lead, false), { w: 1.5, color: ACCENT }) +
-    fill(`M${(tip.x - DOT).toFixed(1)} ${tip.y.toFixed(1)} a${DOT} ${DOT} 0 1 0 ${DOT * 2} 0 a${DOT} ${DOT} 0 1 0 ${-DOT * 2} 0z`, ACCENT) +
-    lines.map((ln, i) =>
-      text(cx, top + i * LINE, ln, { size: 11.5, color: INK, weight: 600, spacing: 0.02 })
-    ).join('') +
+  /* A remark is the reader's, drawn in a different pen: blue where the agent's
+     asides are the accent, with a dashed leader, and it is the reader's own
+     words that are lettered in full ink. It is never dimmed by the step that is
+     lit — it is a reply to the explanation, not part of it. The group is marked
+     `data-remark` rather than `data-callout`, so the audit that tells an agent
+     what its drawing came out like does not blame it for what somebody wrote. */
+  const reader = p.c.by === 'reader';
+  const pen = reader ? SHADOW : ACCENT;
+  const mark = reader ? `data-remark="${p.c.id}"` : `data-callout="${p.c.id}"`;
+  const lit = reader ? 1 : dim;
+  const said = lines.length - p.noted;
+
+  return `<g ${mark} opacity="${lit}">` +
+    stroke(smooth(lead, false), { w: 1.5, color: pen, ...(reader ? { dash: '6 4' } : {}) }) +
+    fill(`M${(tip.x - DOT).toFixed(1)} ${tip.y.toFixed(1)} a${DOT} ${DOT} 0 1 0 ${DOT * 2} 0 a${DOT} ${DOT} 0 1 0 ${-DOT * 2} 0z`, pen) +
+    lines.map((ln, i) => {
+      const aside = reader && (i < p.quoted || i >= said);
+      return text(cx, top + i * LINE, ln, {
+        size: 11.5, color: aside ? MUTED : reader ? SHADOW : INK, weight: aside ? 500 : 600, spacing: 0.02,
+      });
+    }).join('') +
     `</g>`;
 }

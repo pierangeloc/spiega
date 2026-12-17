@@ -28,6 +28,7 @@ spiega say  "Only after the commit does it publish." --step 4   # tag lines that
                            # the script then lights in time with the drawing
 spiega step 1            # light up one hop of the flow; also: step next / step off
 spiega script            # the lines, numbered, with the step each is tied to
+spiega remarks           # what the reader wrote back on the board; run it before answering a follow-up about it
 spiega tag --match "Flyway V25" --step 6   # tie a line said earlier; --step off unties
 spiega replay            # play the whole session back; never re-draw to re-show
 spiega clear             # before a new, unrelated explanation

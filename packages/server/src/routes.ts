@@ -14,7 +14,7 @@ import path from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { SpiegaConfig, type SpiegaConfigShape } from './config.js';
-import { applyOps, emptyBoard, enrichBodyRefs, pictures, type Board, type ExportOptions, type Measured } from './board.js';
+import { applyOps, emptyBoard, enrichBodyRefs, pictures, remarkKey, remarksOf, type Board, type ExportOptions, type Measured } from './board.js';
 import {
   ApplyFailed, BoardNotFound, InvalidJson, NoSuchChapter, NotJson, RenderFailed, messageOf, reply,
 } from './errors.js';
@@ -231,6 +231,17 @@ const measuredOn = (board: Board, cleared: boolean): Map<number, Measured> => {
   return seen;
 };
 
+/* Which of a board's remarks the agent has been handed, so that asking again
+   hands over only what is new. Server state, keyed by the board like the audit
+   above and held in memory for the same reason: it is on nobody's critical path
+   and a restart telling an agent once more what the reader said is the cheap way
+   for it to be wrong. The key carries the moment the remark landed, so a board
+   cleared and drawn again does not mistake a new remark for one already read.
+
+   The agent has no way to reset it: the only route that touches it advances it,
+   and `all` re-reads without un-reading anything (#44). */
+const delivered = new WeakMap<Board, Set<string>>();
+
 const entryOf = (store: BoardStore['Service'], name: string): Effect.Effect<BoardEntry, BoardNotFound> => {
   const entry = store.get(name);
   return entry ? Effect.succeed(entry) : Effect.fail(new BoardNotFound({ name }));
@@ -303,6 +314,27 @@ export const WriteRoutes = HttpRouter.use((router) =>
           warnings: [...drawn.reply.warnings, ...measured],
           audit: found ? audit : null,
         }, { status: drawn.status });
+      })),
+    );
+
+    /* What the reader has said that the agent has not been told. A POST because
+       it moves the watermark; `all` is "look at the board again" and returns
+       everything standing, which is still marked as delivered afterwards. */
+    yield* router.add(
+      'POST',
+      '/b/:name/remarks',
+      answer(Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        const entry = yield* entryOf(store, params.name ?? '');
+        yield* requireJson;
+        const body = yield* jsonBody;
+        const all = !!body && typeof body === 'object' && Reflect.get(body, 'all') === true;
+        let seen = delivered.get(entry.board);
+        if (!seen) delivered.set(entry.board, seen = new Set());
+        const every = remarksOf(entry.board);
+        const remarks = all ? every : every.filter((r) => !seen.has(remarkKey(r)));
+        for (const r of every) seen.add(remarkKey(r));
+        return HttpServerResponse.jsonUnsafe({ ok: true, remarks, total: every.length }, { status: 200 });
       })),
     );
 

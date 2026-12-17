@@ -17,7 +17,7 @@ import { litKeys } from '../../../../src/board/camera.js';
 import { animateIn, seedOf } from '../../../../src/board/draw-on.js';
 import { bodyOf } from '../../../../src/render/theme.js';
 
-import { currentSurface, hasCodeSnippets, readingWarning, unsavedWarning, type Model } from '../app/model.js';
+import { canRemark, currentSurface, hasCodeSnippets, readingWarning, unsavedWarning, type Model } from '../app/model.js';
 import type { Msg } from '../app/msg.js';
 import { CodePeek, formatRefPill } from './CodePeek.js';
 import { Steps } from './Steps.js';
@@ -33,7 +33,7 @@ export function Stage({ model, dispatch }: {
   const stage = useRef<HTMLDivElement>(null);
   const pan = useRef<HTMLDivElement>(null);
   const ink = useRef(new InkMemory());
-  const drag = useRef<{ x: number, y: number, lastX: number, lastY: number, node: string | null, moved: boolean } | null>(null);
+  const drag = useRef<{ x: number, y: number, lastX: number, lastY: number, node: string | null, edge: string | null, moved: boolean } | null>(null);
   const hasSteps = (currentSurface(model)?.flow.length ?? 0) > 0;
 
   /* Memoised on what the drawing is of, not on the model: the camera moves far
@@ -135,11 +135,11 @@ export function Stage({ model, dispatch }: {
   const hasAsync = (surface?.edges.some(e => e.async) ?? false);
 
   return (
-    <div className="stage" id="stage" ref={stage}
+    <div className={`stage${model.remarkMode ? ' remarking' : ''}`} id="stage" ref={stage}
       onPointerDown={e => {
         const target = e.target as Element;
-        if (target.closest('.steps, .blank code, .warnings, .caption, .tools, .legend, .ref-pill, .code-peek')) return;
-        drag.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, node: target.closest<SVGGElement>('g[data-node]')?.dataset.node ?? null };
+        if (target.closest('.steps, .blank code, .warnings, .caption, .tools, .legend, .ref-pill, .code-peek, .remark-input')) return;
+        drag.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, node: target.closest<SVGGElement>('g[data-node]')?.dataset.node ?? null, edge: target.closest<SVGGElement>('g[data-edge]')?.dataset.edge ?? null };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={e => {
@@ -152,6 +152,7 @@ export function Stage({ model, dispatch }: {
       onPointerUp={() => {
         const d = drag.current;
         if (d?.node && !d.moved) dispatch({ type: 'clickNode', nodeId: d.node });
+        else if (d?.edge && !d.moved && model.remarkMode) dispatch({ type: 'remarkStart', on: d.edge });
         drag.current = null;
       }}
       onPointerCancel={() => { drag.current = null; }}
@@ -275,6 +276,16 @@ export function Stage({ model, dispatch }: {
       <div className="tools" id="tools">
         <button className="btn tool" id="fit" title="fit the whole board in view (f)" aria-label="fit the whole board in view" onClick={() => dispatch({ type: 'fit', smooth: true })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg></button>
         <button className={`btn tool${model.camera.following ? ' on' : ''}`} id="follow" title="keep the lit boxes in view while walking the flow" aria-label="follow the flow" aria-pressed={model.camera.following} onClick={() => dispatch({ type: 'toggleFollow' })}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15"/></svg></button>
+        {canRemark(model) ? (
+          <button
+            className={`btn tool${model.remarkMode ? ' on' : ''}`}
+            id="remark-mode"
+            title="remark on a box or an arrow: click it (Esc to stop)"
+            aria-label="remark on a box or an arrow"
+            aria-pressed={model.remarkMode}
+            onClick={() => dispatch({ type: 'toggleRemarkMode' })}
+          ><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7h-6l-3 3v-3h-2z" /><path d="M5 6h6" /></svg></button>
+        ) : null}
         {legendKinds.length > 0 ? (
           <div className="menu" id="legend-wrap">
             <button

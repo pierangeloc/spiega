@@ -21,6 +21,7 @@ import { Stage } from './Stage.js';
 import { Transport } from './Transport.js';
 import { Chapters } from './Chapters.js';
 import { MapView } from './Map.js';
+import { RemarkInput } from './RemarkInput.js';
 
 const LINK_TITLE = {
   live: 'the agent just drew something',
@@ -34,6 +35,7 @@ export function Board({ model, dispatch }: {
 }) {
   const title = model.board?.title;
   const tag = model.boardTag;
+  const draft = model.remarking;
 
   /* What the window is called. The board's own name rides in brackets because
      the window title is the only handle an OS has on a browser app window:
@@ -75,6 +77,17 @@ export function Board({ model, dispatch }: {
         <Stage model={model} dispatch={dispatch} />
         <MapView model={model} dispatch={dispatch} />
       </main>
+      {draft ? (
+        <RemarkInput
+          // a new target is a new sentence: the old one is not carried over
+          key={`${draft.chapter}:${draft.on ?? draft.line}`}
+          draft={draft}
+          about={draft.on != null
+            ? `${draft.on.includes('>') ? 'arrow' : 'box'} \u201c${draft.on}\u201d`
+            : `line ${(draft.line ?? 0) + 1} of the script`}
+          dispatch={dispatch}
+        />
+      ) : null}
     </>
   );
 }

@@ -52,6 +52,14 @@ export type CodePeekState = {
   readonly label?: string,
 };
 
+/** What a remark being written is about (#44). `chapter` is where the reader was looking, so it lands there. */
+export type RemarkDraft = {
+  readonly chapter: ChapterRef,
+  readonly on?: string,
+  readonly line?: number,
+  readonly quote?: string,
+};
+
 /** Index into `board.chapters`, or `null` for the live chapter. */
 export type ChapterRef = number | null;
 
@@ -127,6 +135,10 @@ export type Model = {
   readonly exportStripSnippets: boolean,
   readonly legendOpen: boolean,
   readonly codePeek: CodePeekState | null,
+  /** The remark being written, if any: its input is a fixed overlay, outside the drawing the stream re-renders. */
+  readonly remarking: RemarkDraft | null,
+  /** While on, clicking a box or an arrow remarks on it instead of walking its steps. */
+  readonly remarkMode: boolean,
   readonly caption: Caption | null,
 };
 
@@ -214,6 +226,8 @@ export function init(options: InitOptions = {}): Model {
     exportStripSnippets: false,
     legendOpen: false,
     codePeek: null,
+    remarking: null,
+    remarkMode: false,
     caption: null,
   };
 }
@@ -243,6 +257,10 @@ export function currentSurface(model: Model): Board | Chapter | null {
 export function activeStep(model: Model): number | null {
   return currentSurface(model)?.active ?? null;
 }
+
+/** Whether this page can write back: a live board, not a file and not a replay. */
+export const canRemark = (model: Model): boolean =>
+  !model.exported && !model.replay.active && model.board != null && model.link !== 'down';
 
 /** Whether the narrator owns playback (hiding the silent flow-timer button). */
 export function narratorDrives(model: Model): boolean {

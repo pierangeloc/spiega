@@ -12,10 +12,11 @@ import { drawNode, drawBoundary, drawBoundaryCard, inkAt, inkSpan } from './glyp
 import { drawEdge, planEdges, edgeKey } from './edges.js';
 import type { Hop } from './edges.js';
 import { drawCallout } from './callout.js';
+import { isRemark, standing } from '../board/remarks.js';
 import { planFloating } from './floating.js';
 import { assign, layout, boundaryShapes, pieceNames, hopRow, HOP_AIR, HOP_END } from './layout.js';
 
-import type { Board, Edge, FlowStep } from '@spiega/core';
+import type { Board, Callout, Edge, FlowStep } from '@spiega/core';
 import type { Placed } from './layout.js';
 
 /* Where a boundary's card sits, in the corner-based form the drawing takes.
@@ -164,6 +165,26 @@ function notchSides(nodes: Board['nodes'], edges: Board['edges']): Record<string
   return out;
 }
 
+/* The reader's remarks on a box or an arrow, as the callouts they are drawn
+   through (#44): no new geometry, only a different pen and a wider measure, and
+   no cap on the lines, because nothing a person typed is cut off. A remark whose
+   box or arrow has gone has nothing to point at and is not drawn here; it is
+   still in the rail, which says so. */
+const REMARK_WRAP = 30;
+function remarkCallouts(spec: Board): Callout[] {
+  const out: Callout[] = [];
+  (spec.transcript || []).forEach((r, i) => {
+    if (!isRemark(r) || r.gone || r.on == null) return;
+    if (!spec.nodes.some(n => n.id === r.on) && !spec.edges.some(e => `${e.from}>${e.to}` === r.on)) return;
+    const note = standing(spec, i);
+    out.push({
+      id: `remark-${i}`, at: r.on, label: r.text, by: 'reader', wrap: REMARK_WRAP, side: 'above-right',
+      ...(r.quote ? { quote: r.quote } : {}), ...(note ? { note } : {}),
+    });
+  });
+  return out;
+}
+
 export function renderSVG(
   spec: Board,
   { active, placed = null, margin = 0, hand = true }: {
@@ -215,7 +236,7 @@ export function renderSVG(
     .map(b => ({ ...b, names: pieceNames(b.label, b.shapes) }));
   const hopsFor = (r: { e: Edge, key: string }) => hopsOf(r, steps, active ?? null, stepFor);
   const { tags, tabs, callouts: calls, refs } = planFloating({
-    planned, boxes, nodes, callouts: spec.callouts, boundaries, stepFor, hopsFor });
+    planned, boxes, nodes, callouts: [...(spec.callouts || []), ...remarkCallouts(spec)], boundaries, stepFor, hopsFor });
   const floats = [...calls.map(p => p.box),
     ...[...tags.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),
     ...[...tabs.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),

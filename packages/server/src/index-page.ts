@@ -160,8 +160,9 @@ const cardFromOpen = (entry: BoardEntry): SwitchboardCard => {
   for (const ch of allChapters) {
     nodes += ch.nodes.length;
     steps += ch.flow.length;
-    if (!summary && ch.transcript[0]?.text) {
-      summary = stripInline(ch.transcript[0].text);
+    const opening = ch.transcript.find((t) => t.by == null)?.text;
+    if (!summary && opening) {
+      summary = stripInline(opening);
     }
   }
   return {

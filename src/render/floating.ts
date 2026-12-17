@@ -59,6 +59,7 @@ type Route = { e: Edge, key: string, a: Box, b: Box, pts: number[][] };
 type CalloutPlace = {
   c: Callout, tip: { x: number, y: number, kind: string }, side: string,
   lines: string[], w: number, h: number, cx: number, cy: number, box: Rect,
+  quoted: number, noted: number,
 };
 /* A boundary, and the rectangles it is drawn as: one when one tells the
    truth, several when it cannot be one true rectangle. Each rectangle carries

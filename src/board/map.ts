@@ -77,14 +77,14 @@ const boxes = (surface: Surface): Map<string, string> => {
    than a shouting "untitled". */
 export function chapterTitle(
   title: string | null | undefined,
-  transcript: readonly { readonly text?: string }[] | undefined,
+  transcript: readonly { readonly text?: string, readonly by?: string }[] | undefined,
   n: number,
   live: boolean,
 ): string {
   const clean = (title ?? '').trim();
   if (clean) return clean;
   if (live) return 'being drawn';
-  const first = (transcript?.[0]?.text ?? '')
+  const first = (transcript?.find(t => t.by == null)?.text ?? '')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/\\([*_~$[\]`\\])/g, '$1')
@@ -122,7 +122,8 @@ export function boardMap(board: Board | null | undefined): BoardMap {
         nodes: (surface.nodes || []).length,
         edges: (surface.edges || []).length,
         steps: (surface.flow || []).length,
-        line: (surface.transcript || [])[0]?.text || '',
+        // the reader's remarks are not what a chapter opens with
+        line: (surface.transcript || []).find(t => t.by == null)?.text || '',
       },
     });
   };

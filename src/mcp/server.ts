@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveBoard, claimSession } from '../board/server.js';
 import type { Board } from '../board/state.js';
+import type { Remark } from '../board/remarks.js';
 
 /* This process is the conversation, and it has to say so before anything
    resolves a board. The environment says otherwise: opencode starts every MCP
@@ -244,6 +245,26 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'board_remarks',
+    description:
+      'What the person looking at the board has written back on it: remarks on a box, an arrow or a line of ' +
+      'the script, often on a few words of it ("this term, not that one"). They write them on the board page; ' +
+      'you cannot see them and nothing tells you they are there, so ask. ' +
+      'Call it BEFORE you answer any follow-up about a board you drew \u2014 and when the person says they ' +
+      'left a remark, a note or a comment, or asks you to look at the board again. ' +
+      'It returns the remarks you have not been shown yet, oldest first, each with its chapter and line, what ' +
+      'it is about, and the words it picked out. Where the words are gone from the board the remark says so; ' +
+      'it is still about that box or line. Answer in your next explanation (board_say, or a draw). ' +
+      'You cannot remove or edit a remark: it is theirs, and only they can take it back. ' +
+      'Pass all: true to read every remark on the board again, not just the new ones.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        all: { type: 'boolean', description: 'Every remark still on the board, not just the ones you have not seen.' },
+      },
+    },
+  },
+  {
     name: 'board_settle',
     description:
       'Finish the explanation: tidy ranks and in-column order once, then freeze the positions. ' +
@@ -396,6 +417,7 @@ interface Args {
   tab?: boolean;
   size?: string;
   profile?: string;
+  all?: boolean;
 }
 
 async function call(name: string | undefined, args: Args = {}): Promise<string> {
@@ -430,8 +452,9 @@ async function call(name: string | undefined, args: Args = {}): Promise<string> 
       const { scriptSteps, tagReport } = await import('../board/script.js');
       const at = scriptSteps(b);
       if (!b.transcript.length) return 'nothing said yet';
+      // the reader's remarks are numbered with the lines, since `tag` counts them, but they are not the script
       const rows = b.transcript.map((t, i) =>
-        `${i + 1}. [${at[i] == null ? 'no step' : 'step ' + (at[i] + 1)}] ${t.text.replace(/\n/g, ' ')}`);
+        `${i + 1}. [${t.by === 'reader' ? 'reader\u2019s remark' : at[i] == null ? 'no step' : 'step ' + (at[i] + 1)}] ${t.text.replace(/\n/g, ' ')}`);
       const r = tagReport(b);
       const out = [rows.join('\n'), '',
         `${r.lines} lines, ${r.tagged} tied to a step, ${r.steps} steps.`];
@@ -445,6 +468,17 @@ async function call(name: string | undefined, args: Args = {}): Promise<string> 
           'not really about one hop, untie it with board_tag and step: null rather than leaving it mis-tagged.');
       }
       return out.join('\n');
+    }
+
+    case 'board_remarks': {
+      const u = await url();
+      const r = await fetch(u + '/remarks', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ all: args.all === true }),
+      });
+      const b: { remarks: Remark[] } = await r.json();
+      const { sayRemarks } = await import('../board/remarks.js');
+      return sayRemarks(b.remarks, { all: args.all === true });
     }
 
     case 'board_replay': {
