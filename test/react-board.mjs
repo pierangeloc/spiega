@@ -124,6 +124,18 @@ test('the reader\'s remarks sit in the rail in their own voice, and the box to w
   assert.ok(stage.length > 0 && !stage.includes('<textarea'));
 });
 
+test('the words the reader picked out of a line are marked in the rail, and only where they still are', () => {
+  const ops = [
+    { op: 'say', text: 'The gateway checks the **token** first, then forwards it.' },
+    { op: 'remark', line: 1, quote: 'forwards it', text: 'forwards where?' },
+    { op: 'remark', line: 1, quote: 'not in the line', text: 'lost' },
+  ];
+  const html = renderBoard(createFixtureStore({ ops, railOpen: true }));
+  assert.equal(count(html, '<mark class="remark-span">'), 1, 'the one that matches');
+  assert.ok(html.includes('<mark class="remark-span">forwards it</mark>'));
+  assert.ok(html.includes('those words are not in that line'), 'and the other says it fell back');
+});
+
 test('a file cannot be written on: no remark buttons in an export', () => {
   const html = renderBoard(fixtureStore(true));
   assert.ok(!html.includes('remark-add') && !html.includes('remark-mode'));

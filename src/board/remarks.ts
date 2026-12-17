@@ -84,11 +84,15 @@ export function standing(surface: Surface, i: number): string | null {
 export type Remark = {
   /** The chapter, numbered as the strip shows it. */
   chapter: number,
-  /** The line of its chapter's script, counted from 1 as the rail shows them. */
-  line: number,
+  /** The remark's own place in that chapter's script, counted from 1 as the rail shows them. */
+  entry: number,
   at: number,
   text: string,
+  /** What it is about, raw, as the op says it: a box id or `from>to`, or a line of the script counted from 1. One of the two. */
+  on?: string,
+  line?: number,
   quote?: string,
+  /** The same, as a sentence. */
   about: string,
   /** Where the remark could not be put exactly, when it could not. */
   note: string | null,
@@ -111,17 +115,18 @@ export function remarksOf(board: Board): Remark[] {
         ? `${r.on.includes('>') ? 'arrow' : 'box'} "${r.on}"`
         : `script line ${(r.line ?? 0) + 1}: "${short(s.transcript[r.line ?? -1]?.text ?? '')}"`;
       all.push({
-        chapter: c + 1, line: i + 1, at: r.at, text: r.text,
+        chapter: c + 1, entry: i + 1, at: r.at, text: r.text,
+        ...(r.on != null ? { on: r.on } : { line: (r.line ?? 0) + 1 }),
         ...(r.quote ? { quote: r.quote } : {}), about, note: standing(s, i),
       });
     });
   });
-  return all.sort((a, b) => a.at - b.at || a.chapter - b.chapter || a.line - b.line);
+  return all.sort((a, b) => a.at - b.at || a.chapter - b.chapter || a.entry - b.entry);
 }
 
 /* The same remark on two reads is the same remark: `at` is stamped when it
    lands, so a board cleared and drawn again does not collide with the old one. */
-export const remarkKey = (r: Pick<Remark, 'chapter' | 'line' | 'at'>): string => `${r.chapter}:${r.line}:${r.at}`;
+export const remarkKey = (r: Pick<Remark, 'chapter' | 'entry' | 'at'>): string => `${r.chapter}:${r.entry}:${r.at}`;
 
 /* What the agent is told. Plain text, because it is read in a terminal. */
 export function sayRemarks(remarks: Remark[], { all = false }: { all?: boolean } = {}): string {
@@ -130,7 +135,7 @@ export function sayRemarks(remarks: Remark[], { all = false }: { all?: boolean }
   const rows = remarks.map(r => {
     const words = r.quote ? ` about “${r.quote}”` : '';
     const lost = r.note ? ` (${r.note})` : '';
-    return `chapter ${r.chapter}, line ${r.line} — on ${r.about}${words}${lost}:\n  ${r.text.replace(/\n/g, '\n  ')}`;
+    return `chapter ${r.chapter}, line ${r.entry} — on ${r.about}${words}${lost}:\n  ${r.text.replace(/\n/g, '\n  ')}`;
   });
   return `${all ? '' : 'new: '}${n} remark${n === 1 ? '' : 's'} from the reader, oldest first.\n` +
     `${rows.join('\n')}\n` +

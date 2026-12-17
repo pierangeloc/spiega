@@ -159,5 +159,11 @@
     "noBefore": true,
     "broke": "Not a separate bug report, and there is no frozen `-before` picture: this pins the wrapping behaviour of #224 on a 10-step derivation that would exceed a single 1440×900 column height.",
     "fixed": "Once a vertical formula column would exceed the 1440×900 reading height (`MAX_DERIV_COL_H = 686`), the chain wraps into the next column, keeping each column aligned on its own relation signs with a clear left gutter for its step pills so all 10 formulas stay ≥ 22 px without shrinking below the floor."
+  },
+  "issue-44-remark-spans": {
+    "issue": 44,
+    "noBefore": true,
+    "broke": "Not a bug report: pins the drawing of #44 Phase 1b. A remark may pick out some words of a box, an arrow or a note, and is drawn with those words washed and underlined in the reader's pen and its leader starting at them. The pictures before this change had the remark's quote only as a header line of the callout, with the leader at the box's corner.",
+    "fixed": "The quoted words are found on the drawing (read back off the lettering, as the audit does) and marked, the leader comes to them, and the quote no longer leads the remark. A formula cannot be measured, so its quote still leads the remark; a quote that is gone says so and falls back to the whole box."
   }
 }

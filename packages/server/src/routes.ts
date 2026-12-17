@@ -232,15 +232,18 @@ const measuredOn = (board: Board, cleared: boolean): Map<number, Measured> => {
 };
 
 /* Which of a board's remarks the agent has been handed, so that asking again
-   hands over only what is new. Server state, keyed by the board like the audit
-   above and held in memory for the same reason: it is on nobody's critical path
-   and a restart telling an agent once more what the reader said is the cheap way
-   for it to be wrong. The key carries the moment the remark landed, so a board
-   cleared and drawn again does not mistake a new remark for one already read.
+   hands over only what is new. Server state, held in memory because it is on
+   nobody's critical path, and a restart telling an agent once more what the
+   reader said is the cheap way for it to be wrong. Keyed by the board's *name*,
+   not the object: a board closed and reopened in the same process is a new
+   object holding the same remarks, and must not be read to the agent again. The
+   remark's key carries the moment it was made, which a restore gives back (the
+   `said` on the logged op), so a board cleared and drawn again does not mistake
+   a new remark for one already read.
 
    The agent has no way to reset it: the only route that touches it advances it,
    and `all` re-reads without un-reading anything (#44). */
-const delivered = new WeakMap<Board, Set<string>>();
+const delivered = new Map<string, Set<string>>();
 
 const entryOf = (store: BoardStore['Service'], name: string): Effect.Effect<BoardEntry, BoardNotFound> => {
   const entry = store.get(name);
@@ -291,11 +294,12 @@ export const WriteRoutes = HttpRouter.use((router) =>
         /* Capture local source snippets for any op carrying `ref` (#233).
            Returns `body` untouched with zero I/O when no op has a ref. */
         const enriched = enrichBodyRefs(body, entry.cwd ?? null);
+        const req = yield* HttpServerRequest.HttpServerRequest;
         /* applyOps refuses what it can see is wrong; this is for what it
            cannot, so a malformed batch still costs one request rather than the
            process. */
         const drawn = yield* Effect.try({
-          try: () => draw(entry, enriched),
+          try: () => draw(entry, enriched, !!req.headers.origin),
           catch: (e) => new ApplyFailed({ message: messageOf(e) }),
         });
         /* After the broadcast, so the pane has already moved and the
@@ -329,8 +333,8 @@ export const WriteRoutes = HttpRouter.use((router) =>
         yield* requireJson;
         const body = yield* jsonBody;
         const all = !!body && typeof body === 'object' && Reflect.get(body, 'all') === true;
-        let seen = delivered.get(entry.board);
-        if (!seen) delivered.set(entry.board, seen = new Set());
+        let seen = delivered.get(entry.name);
+        if (!seen) delivered.set(entry.name, seen = new Set());
         const every = remarksOf(entry.board);
         const remarks = all ? every : every.filter((r) => !seen.has(remarkKey(r)));
         for (const r of every) seen.add(remarkKey(r));

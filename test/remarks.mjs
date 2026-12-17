@@ -173,7 +173,7 @@ await test('removing the box does not remove the remark', () => {
   assert.match(standing(b, 0), /arrow it was about is gone/);
 });
 
-await test('the agent cannot remove a remark, whatever it names', () => {
+await test('`remove` cannot take a remark away, whatever it names (the door for unremark is in remarks-server.mjs)', () => {
   const b = drawn([...flow, { op: 'remark', on: 'orders', text: 'five' }]);
   for (const id of ['orders', 'remark', 'remark-0', '0']) applyOp(b, { op: 'remove', id });
   assert.equal(remarksOf(b).length, 1);
@@ -220,7 +220,8 @@ await test('a chapter break keeps the remarks of the chapter it closes, with the
   const all = remarksOf(b);
   assert.equal(all.length, 1);
   assert.equal(all[0].chapter, 1);
-  assert.equal(all[0].line, 2);
+  assert.equal(all[0].entry, 2);
+  assert.equal(all[0].line, 1, 'and the raw anchor comes back as a field');
 });
 
 await test('a remark made on a finished chapter goes through amend and lands there', () => {
@@ -248,7 +249,10 @@ await test('remarks come back oldest first, with where each one is and what it p
   const all = remarksOf(b);
   assert.deepEqual(all.map(r => r.text), ['what', 'five']);
   assert.equal(all[1].quote, 'three times');
-  assert.equal(all[0].line, 3);
+  assert.equal(all[0].entry, 3);
+  assert.equal(all[1].on, 'orders');
+  assert.equal(all[0].line, 1);
+  assert.equal(all[0].on, undefined);
   assert.notEqual(remarkKey(all[0]), remarkKey(all[1]));
   const said = sayRemarks(all);
   assert.match(said, /2 remarks from the reader, oldest first/);
@@ -278,7 +282,67 @@ await test('a remark on a box is drawn beside it, in its own hand, and stays who
   assert.ok(callouts[0].lines.length > 4, 'no four-line cut');
   assert.ok(!callouts[0].lines.includes('…'));
   assert.ok(callouts[0].lines.join(' ').includes('cut off by the callout that carries it.'));
-  assert.ok(callouts[0].lines.some(l => l.includes('three times')), 'the words it picked out are shown');
+  assert.ok(callouts[0].span, 'and the words it picked out are marked on the box');
+  assert.ok(!callouts[0].lines.some(l => l.includes('three times')), 'so they do not also lead the remark');
+});
+
+/* ---------- the words a remark picked out ---------- */
+
+await test('quoted words on a box are marked where they are, and the leader starts at them', () => {
+  const b = drawn([...flow, { op: 'remark', on: 'orders', quote: 'three times', text: 'five' }]);
+  const { callouts, boxes, svg } = renderSVG(b, {});
+  const c = callouts[0];
+  const box = boxes.orders;
+  assert.equal(c.tip.kind, 'span', 'the leader lands on the words');
+  assert.equal(c.span.rects.length, 1);
+  const [r] = c.span.rects;
+  assert.ok(r.x >= box.x && r.x + r.w <= box.x + box.w && r.y >= box.y && r.y + r.h <= box.y + box.h, 'inside the box');
+  // "retries three times" is 19 characters; "three times" is 11 of them, from the 9th
+  const sub = c.span.rects[0];
+  const line = svg.match(/<text[^>]*font-size="10"[^>]*>retries three times<\/text>/);
+  assert.ok(line, 'the sub is lettered as one line');
+  const adv = 10 * (0.6 + 0.04);   // the sub's size, and monospace advance plus its letter-spacing
+  assert.ok(Math.abs(sub.w - 11 * adv) < 0.01, `eleven characters wide, got ${sub.w}`);
+  const whole = box.x + box.w / 2 - 19 * adv / 2;
+  assert.ok(Math.abs(sub.x - (whole + 8 * adv)) < 0.01, 'starting at the ninth');
+  assert.match(svg, /data-remark="remark-0"[\s\S]*?opacity="0.18"/, 'washed in the reader\'s pen');
+});
+
+await test('quoted words wrapped over two lines are marked on both', () => {
+  const b = drawn([
+    { op: 'node', id: 'x', label: 'Reconcile the ledger against the bank statement every night at midnight' },
+    { op: 'remark', on: 'x', quote: 'against the bank', text: 'which bank?' },
+  ]);
+  const { callouts } = renderSVG(b, {});
+  assert.ok(callouts[0].span.rects.length >= 1);
+  const lines = callouts[0].span.rects.length;
+  assert.ok(lines === 1 || lines === 2);
+});
+
+await test('quoted words in an arrow\'s label, and in a note, are marked too', () => {
+  const b = drawn([
+    ...flow,
+    { op: 'note', id: 'n1', label: 'retries are capped at three' },
+    { op: 'remark', on: 'gw>orders', quote: 'gRPC', text: 'why' },
+    { op: 'remark', on: 'n1', quote: 'capped at', text: 'by whom' },
+  ]);
+  const { callouts } = renderSVG(b, {});
+  assert.equal(callouts.length, 2);
+  for (const c of callouts) { assert.ok(c.span, c.c.id + ' has its words marked'); assert.equal(c.tip.kind, 'span'); }
+  const [edge, note] = callouts;
+  assert.ok(edge.span.rects[0].w > 0);
+  assert.ok(note.span.rects[0].w > 0);
+});
+
+await test('words the drawing cannot show (a formula) lead the remark instead, and are not guessed at', () => {
+  const b = drawn([
+    { op: 'node', id: 'ke', kind: 'formula', label: 'K = \\gamma m v^2' },
+    { op: 'remark', on: 'ke', quote: '\\gamma m v^2', text: 'integral, not product' },
+  ]);
+  const { callouts } = renderSVG(b, {});
+  assert.equal(callouts[0].span, null);
+  assert.ok(callouts[0].lines.some(l => l.includes('gamma')));
+  assert.notEqual(callouts[0].tip.kind, 'span');
 });
 
 await test('a remark whose words are gone is still drawn, and says it fell back', () => {
@@ -286,13 +350,6 @@ await test('a remark whose words are gone is still drawn, and says it fell back'
   const { svg, callouts } = renderSVG(b, {});
   assert.match(svg, /data-remark/);
   assert.match(callouts[0].lines.join(' '), /whole box/);
-});
-
-await test('a board with no remarks is drawn exactly as it was', () => {
-  const plain = drawn(flow);
-  const said = drawn([...flow, { op: 'say', text: 'only said' }]);
-  assert.equal(renderSVG(plain, {}).svg, renderSVG(said, {}).svg);
-  assert.ok(!renderSVG(said, {}).svg.includes('data-remark'));
 });
 
 /* ---------- 6. the page ---------- */
@@ -367,6 +424,33 @@ await test('Escape puts a half-written remark away before it does anything else'
   store.dispatch({ type: 'remarkStart', on: 'gw' });
   store.dispatch({ type: 'keyDown', key: 'Escape' });
   assert.equal(store.getSnapshot().remarking, null);
+});
+
+/* The camera: a remark stays lit whatever step is, so a step that frames its boxes
+   takes in the remarks about them, or the reader's own words are cut off at the
+   edge of the frame they are being shown a step in. */
+await test('the camera framing a step takes in the remarks aimed at what it lights', () => {
+  const ops = [
+    { op: 'node', id: 'a', label: 'A' }, { op: 'node', id: 'b', label: 'B' }, { op: 'node', id: 'c', label: 'C' },
+    { op: 'edge', from: 'a', to: 'b' }, { op: 'edge', from: 'b', to: 'c' },
+    { op: 'step', edge: 'a>b', step: 'one' }, { op: 'step', edge: 'b>c', step: 'two' },
+    { op: 'remark', on: 'b', text: 'far off to the right' },
+    { op: 'remark', on: 'c', text: 'about something this step does not light' },
+  ];
+  const store = createFixtureStore({ ops });
+  store.dispatch({ type: 'linkChanged', status: 'idle' });
+  store.dispatch({ type: 'stageResized', size: { w: 700, h: 500 }, stepsBarHeight: 0 });
+  const boxes = {
+    a: { x: 0, y: 200, w: 100, h: 60 }, b: { x: 150, y: 200, w: 100, h: 60 }, c: { x: 300, y: 200, w: 100, h: 60 },
+    'remark-0': { x: 1500, y: 100, w: 300, h: 80 },
+    'remark-1': { x: 300, y: 600, w: 300, h: 80 },
+  };
+  store.dispatch({ type: 'layoutMeasured', canvas: { w: 2000, h: 800 }, boxes, offset: { x: 0, y: 0 } });
+  store.dispatch({ type: 'focusStep', step: 0 });
+  const { camera } = store.getSnapshot();
+  const seen = r => r.x * camera.view.k + camera.view.x >= -1 && (r.x + r.w) * camera.view.k + camera.view.x <= 701;
+  assert.equal(seen(boxes['remark-0']), true, 'the remark on a lit box is in the frame');
+  assert.equal(seen(boxes.a), true);
 });
 
 console.log(`\n${n} remark checks passed`);

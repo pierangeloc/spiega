@@ -26,7 +26,7 @@ import {
   type Model,
 } from '../app/model.js';
 import type { Msg } from '../app/msg.js';
-import { mdish } from './text.js';
+import { markQuotes, mdish } from './text.js';
 import { spokenWords } from './SpokenWords.js';
 
 export function Rail({ model, dispatch }: {
@@ -62,6 +62,15 @@ export function Rail({ model, dispatch }: {
       </aside>
     );
   }
+
+  /* The words the reader picked out of a line, so the line can show them marked.
+     Only where the quote is still there: a remark that fell back says so on its
+     own row and marks nothing. */
+  const picked = new Map<number, string[]>();
+  lines.forEach((r, i) => {
+    if (!isRemark(r) || r.gone || r.line == null || !r.quote || standing(surface!, i)) return;
+    picked.set(r.line, [...(picked.get(r.line) ?? []), r.quote]);
+  });
 
   // A phase heading goes above the first line of its run.
   const phases = new Map(currentGroupRuns(model).map(run => [run.from, run]));
@@ -136,7 +145,7 @@ export function Rail({ model, dispatch }: {
               {showTag ? <span className="tag">step {step + 1}</span> : null}
               {marks[i] === 'now' && model.playback.wordOffset != null
                 ? <span className="said-body">{spokenWords(line.text, model.playback.wordOffset)}</span>
-                : <span className="said-body" dangerouslySetInnerHTML={{ __html: mdish(line.text) }} />}
+                : <span className="said-body" dangerouslySetInnerHTML={{ __html: markQuotes(mdish(line.text), picked.get(i) ?? []) }} />}
             </div>
           </Fragment>
         );

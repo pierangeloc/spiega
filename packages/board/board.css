@@ -482,3 +482,5 @@
   .remark-quote:focus,.remark-text:focus{outline:none;border-color:var(--shadow)}
   .remark-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .remark-hint{font:11px var(--mono);color:var(--muted)}
+  .remark-span{background:color-mix(in srgb, var(--shadow) 18%, transparent);color:inherit;
+    border-bottom:2px solid var(--shadow);border-radius:2px;padding:0 1px}

@@ -702,6 +702,10 @@ const main = async () => {
       const r = await fetch(url + '/remarks', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ all }),
       });
+      if (!r.ok) {
+        const why: { error?: string } | null = await r.json().catch(() => null);
+        die(`spiega remarks: the board answered ${r.status} ${why?.error ?? r.statusText}`);
+      }
       const { remarks }: { remarks: Remark[] } = await r.json();
       const { sayRemarks } = await import('./board/remarks.js');
       return void console.log(sayRemarks(remarks, { all }));

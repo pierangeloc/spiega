@@ -783,4 +783,4 @@ export function packetAt(pts: Pt[], t: number): Pt {
   return pts[pts.length - 1];
 }
 
-export { sidePoint, tagSpot };
+export { edgeTag, sidePoint, tagSpot };

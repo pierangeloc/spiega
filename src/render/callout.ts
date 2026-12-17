@@ -67,7 +67,16 @@ type Placed = {
      the board has to confess about where it landed closes. Both are drawn
      quieter than what the reader typed. */
   quoted: number, noted: number,
+  /* The rectangles of the words a remark picked out, when they could be found on
+     the drawing: the leader starts at them and they are marked. Absent, the
+     words lead the remark as a line of its own. */
+  span: Span | null,
 };
+
+/* The words a remark picked out, on the drawing: the rectangles to mark, and all
+   the other lettering of the box or tag they are in, which the leader must not be
+   drawn across on its way in. */
+export type Span = { rects: Rect[], avoid: Rect[] };
 
 /* Where the leader points, and from which direction. A node is aimed at the
    middle of one of its sides; an edge at the middle of its longest segment,
@@ -105,18 +114,33 @@ export function target(c: Callout, boxes: Record<string, Box>, planned: Route[],
   };
 }
 
+/* Where a leader lands on marked words: the face of the span that the words
+   of the remark are on, so the line comes to the words and not to the box round
+   them. The underline sits a hair below the span, and a leader from below meets
+   it there. */
+function spanTip(span: Rect[], side: string): Tip {
+  const [dx, dy] = DIRS[side];
+  const r = dy > 0 ? span[span.length - 1] : span[0];
+  return {
+    x: dx < 0 ? r.x : dx > 0 ? r.x + r.w : r.x + r.w / 2,
+    y: dy < 0 ? r.y : dy > 0 ? r.y + r.h + UNDER : r.y + r.h / 2,
+    kind: 'span',
+  };
+}
+const UNDER = 2;         // how far below the words the underline is drawn
+
 /* Where one side puts a callout: its target, its text, and the box the text
    occupies. The words sit so that their nearest point is LEAD from the target,
    on a face or a corner alike. `slide` moves them along a face, so the leader
    comes in on a slant instead of straight. */
-function place(c: Callout, boxes: Record<string, Box>, planned: Route[], side: string, slide = 0, lead = LEAD): Placed | null {
-  const tip = target(c, boxes, planned, side);
+function place(c: Callout, boxes: Record<string, Box>, planned: Route[], side: string, slide = 0, lead = LEAD, span: Span | null = null): Placed | null {
+  const tip = span ? spanTip(span.rects, side) : target(c, boxes, planned, side);
   if (!tip) return null;
 
   /* A callout is the agent's aside and is cut off at four lines; a remark is
      what a person typed and is never cut off. The quote it picked out leads, and
      whatever the board has to confess about where it landed closes it. */
-  const quoted = c.by === 'reader' && c.quote ? wrapText(`\u201c${c.quote}\u201d`, c.wrap || 22, Infinity) : [];
+  const quoted = c.by === 'reader' && c.quote && !span ? wrapText(`\u201c${c.quote}\u201d`, c.wrap || 22, Infinity) : [];
   const noted = c.by === 'reader' && c.note ? wrapText(`(${c.note})`, c.wrap || 22, 3) : [];
   const lines = c.by === 'reader'
     ? [...quoted, ...wrapText(String(c.label || ''), c.wrap || 22, Infinity), ...noted]
@@ -129,7 +153,7 @@ function place(c: Callout, boxes: Record<string, Box>, planned: Route[], side: s
   const cy = tip.y + dir[1] * lead + Math.sign(dir[1]) * h / 2 + (dir[0] ? slide : 0);
 
   return {
-    c, tip, side, lines, w, h, cx, cy, quoted: quoted.length, noted: noted.length,
+    c, tip, side, lines, w, h, cx, cy, quoted: quoted.length, noted: noted.length, span,
     box: { x: cx - w / 2, y: cy - h / 2, w, h },
   };
 }
@@ -186,8 +210,8 @@ export function onEdges(p: Placed, planned: Route[]): number {
 
 /* The points of the leader that are held to anything: all of it but the last
    stretch into the point, which is where a node's own edges begin. */
-export function leaderNear(p: Placed): Pt[] {
-  return [...along(leaderPts(p), 2)].filter(([px, py]) => Math.hypot(px - p.tip.x, py - p.tip.y) > TIP_SKIP);
+export function leaderNear(p: Placed, skip = TIP_SKIP): Pt[] {
+  return [...along(leaderPts(p), 2)].filter(([px, py]) => Math.hypot(px - p.tip.x, py - p.tip.y) > skip);
 }
 
 /* The order sides are tried in when the one asked for is not clear. It is
@@ -215,9 +239,9 @@ const REACH = [LEAD, LEAD * 1.9];
    decided with everything else that floats on the board, in
    render/floating.js. An empty list means the callout points at nothing that
    is drawn. */
-export function calloutCandidates(c: Callout, boxes: Record<string, Box>, planned: Route[]): Placed[] {
+export function calloutCandidates(c: Callout, boxes: Record<string, Box>, planned: Route[], span: Span | null = null): Placed[] {
   const side = sideName(c.side) || 'below';
-  const asked = place(c, boxes, planned, side);
+  const asked = place(c, boxes, planned, side, 0, LEAD, span);
   if (!asked) return [];
   const out = [asked];
   for (const lead of REACH)
@@ -225,11 +249,24 @@ export function calloutCandidates(c: Callout, boxes: Record<string, Box>, planne
       for (const s of [side, ...SIDES.filter(s => s !== side)]) {
         if (s === side && !slide && lead === LEAD) continue;
         if (slide && DIRS[s][0] && DIRS[s][1]) continue;   // a corner is already on a slant
-        const p = place(c, boxes, planned, s, slide, lead);
+        const p = place(c, boxes, planned, s, slide, lead, span);
         if (p) out.push(p);
       }
     }
   return out;
+}
+
+/* Some words marked in the reader's pen: a wash over them, so the lettering
+   stays legible through it, and a hand-drawn underline. One of each per line the
+   words wrap over. */
+function marked(span: Rect[], seed: number): string {
+  return span.map((r, i) => {
+    const pad = 1.5;
+    const wash = `M${(r.x - pad).toFixed(1)} ${(r.y - 1).toFixed(1)}h${(r.w + pad * 2).toFixed(1)}v${(r.h + 2).toFixed(1)}h${(-r.w - pad * 2).toFixed(1)}z`;
+    return fill(wash, SHADOW, { opacity: 0.18 }) +
+      stroke(roughLine([r.x - pad, r.y + r.h + UNDER], [r.x + r.w + pad, r.y + r.h + UNDER], { seed: seed + i, amp: 0.8, step: 14 }),
+        { w: 2, color: SHADOW });
+  }).join('');
 }
 
 /* A leader line, a dot where it lands, and the words. The mark is a ball
@@ -262,8 +299,10 @@ export function drawCallout(p: Placed, { state = 'idle' }: { state?: string } = 
   const said = lines.length - p.noted;
 
   return `<g ${mark} opacity="${lit}">` +
+    (p.span ? marked(p.span.rects, seed) : '') +
     stroke(smooth(lead, false), { w: 1.5, color: pen, ...(reader ? { dash: '6 4' } : {}) }) +
-    fill(`M${(tip.x - DOT).toFixed(1)} ${tip.y.toFixed(1)} a${DOT} ${DOT} 0 1 0 ${DOT * 2} 0 a${DOT} ${DOT} 0 1 0 ${-DOT * 2} 0z`, pen) +
+    // the marked words are what the leader points at; a ball would be a second mark on them
+    (p.span ? '' : fill(`M${(tip.x - DOT).toFixed(1)} ${tip.y.toFixed(1)} a${DOT} ${DOT} 0 1 0 ${DOT * 2} 0 a${DOT} ${DOT} 0 1 0 ${-DOT * 2} 0z`, pen)) +
     lines.map((ln, i) => {
       const aside = reader && (i < p.quoted || i >= said);
       return text(cx, top + i * LINE, ln, {

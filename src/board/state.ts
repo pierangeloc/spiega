@@ -753,7 +753,12 @@ function applyOne(board: Board, op: Op, sweep: Sweep, warnings: string[] = []): 
       const text = String(op.text ?? '').trim();
       if (!text) return { ok: false, error: 'remark: "text" is empty', fresh };
       const quote = typeof op.quote === 'string' ? op.quote.trim() : '';
-      const entry: TranscriptLine = { text, at: Date.now(), by: 'reader' };
+      /* The moment it was made, taken from the op when it has one: a log read
+         back at a restore must not re-stamp every remark, or what the agent had
+         been shown would be shown again under new names. */
+      const said = op.said != null && Number.isFinite(Number(op.said)) ? Number(op.said) : Date.now();
+      op = { ...op, said };
+      const entry: TranscriptLine = { text, at: said, by: 'reader' };
       if (op.on != null && String(op.on)) entry.on = String(op.on);
       else if (op.line != null) {
         const t = board.transcript;
@@ -1105,7 +1110,7 @@ function surfaceOps(s: Chapter | Board, at: (number | null)[] = []): Op[] {
       ops.push({ op: 'remark', text: line.text,
         ...(line.on != null ? { on: line.on } : {}),
         ...(line.line != null ? { line: line.line + 1 } : {}),
-        ...(line.quote ? { quote: line.quote } : {}) });
+        ...(line.quote ? { quote: line.quote } : {}), said: line.at });
       if (line.gone) ops.push({ op: 'unremark', line: i + 1 });
       continue;
     }

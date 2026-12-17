@@ -9,11 +9,12 @@
 import { PAPER, INK, MUTED, ACCENT, PANEL, handFilter } from './theme.js';
 import { roughRect, stroke, fill, text, hashSeed, pillSize, tagLines } from './ink.js';
 import { drawNode, drawBoundary, drawBoundaryCard, inkAt, inkSpan } from './glyphs.js';
-import { drawEdge, planEdges, edgeKey } from './edges.js';
+import { drawEdge, edgeTag, planEdges, edgeKey } from './edges.js';
 import type { Hop } from './edges.js';
-import { drawCallout } from './callout.js';
+import { drawCallout, type Span } from './callout.js';
 import { isRemark, standing } from '../board/remarks.js';
 import { planFloating } from './floating.js';
+import { runsOf, spanOf, type Run } from './span.js';
 import { assign, layout, boundaryShapes, pieceNames, hopRow, HOP_AIR, HOP_END } from './layout.js';
 
 import type { Board, Callout, Edge, FlowStep } from '@spiega/core';
@@ -235,8 +236,35 @@ export function renderSVG(
     .filter(b => b.shapes.length)
     .map(b => ({ ...b, names: pieceNames(b.label, b.shapes) }));
   const hopsFor = (r: { e: Edge, key: string }) => hopsOf(r, steps, active ?? null, stepFor);
+  /* Where the words a remark quoted are, read back off the lettering as drawn
+     (span.ts). A box's own lettering is drawn here once more for the purpose;
+     an arrow's is the tag as it was placed. A formula is typeset by the page
+     over an empty box, so there is nothing to find on it. */
+  const found = (runs: Run[], quote: string): Span | null => {
+    const rects = spanOf(runs, quote);
+    return rects ? { rects, avoid: runs.map(r => r.rect) } : null;
+  };
+  const spanFor = (c: Callout, placed: Map<string, { at: number[] }>): Span | null => {
+    if (c.by !== 'reader' || !c.quote) return null;
+    const at = String(c.at);
+    const n = nodes.find(x => x.id === at);
+    if (n) {
+      if (n.kind === 'formula' || !boxes[n.id]) return null;
+      return found(runsOf(`<g>${drawNode(n, boxes[n.id], notches[n.id], false)}</g>`), c.quote);
+    }
+    const r = planned.find(p => p.key === at);
+    if (!r) return null;
+    for (const h of hopsFor(r)) {
+      const t = placed.get(h.key);
+      if (!t) continue;
+      const hit = found(runsOf(`<g>${edgeTag([t.at[0], t.at[1]], h.step, h.label, { lit: false, seed: 0 })}</g>`), c.quote);
+      if (hit) return hit;
+    }
+    return null;
+  };
   const { tags, tabs, callouts: calls, refs } = planFloating({
-    planned, boxes, nodes, callouts: [...(spec.callouts || []), ...remarkCallouts(spec)], boundaries, stepFor, hopsFor });
+    planned, boxes, nodes, callouts: [...(spec.callouts || []), ...remarkCallouts(spec)], boundaries, stepFor, hopsFor,
+    spans: (c, placed) => spanFor(c, placed) });
   const floats = [...calls.map(p => p.box),
     ...[...tags.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),
     ...[...tabs.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),

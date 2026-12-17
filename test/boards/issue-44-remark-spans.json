@@ -1,0 +1,32 @@
+{
+  "title": "the reader's words, marked where they are",
+  "nodes": [
+    { "id": "gw",     "kind": "gateway",   "label": "API Gateway", "sub": "authn and rate limiting" },
+    { "id": "orders", "kind": "service",   "label": "Orders",      "sub": "retries three times" },
+    { "id": "ledger", "kind": "service",   "label": "Reconcile the ledger against the bank statement every night" },
+    { "id": "db",     "kind": "datastore", "label": "Orders DB" },
+    { "id": "cap",    "kind": "note",      "label": "retries are capped at three, then dead-lettered" },
+    { "id": "ke",     "kind": "formula",   "label": "K = \\int_0^v v\\,d(\\gamma m v)" }
+  ],
+  "edges": [
+    { "from": "gw",     "to": "orders", "label": "gRPC call" },
+    { "from": "orders", "to": "db",     "label": "INSERT order" },
+    { "from": "orders", "to": "ledger", "label": "nightly job" }
+  ],
+  "flow": [
+    { "edge": "gw>orders", "step": "The gateway forwards the call" },
+    { "edge": "orders>db", "step": "Orders writes the row" }
+  ],
+  "transcript": [
+    "The gateway checks the token first, then forwards the call.",
+    { "text": "Orders retries three times before it gives up.", "step": 2 },
+    { "op": "remark", "on": "orders", "quote": "three times", "text": "This should be five. We changed it after the incident last month, and the dashboard still says five. Can you check the config?" },
+    { "op": "remark", "on": "gw>orders", "quote": "gRPC", "text": "why not REST here?" },
+    { "op": "remark", "on": "ledger", "quote": "against the bank", "text": "which bank?" },
+    { "op": "remark", "on": "cap", "quote": "capped at", "text": "capped by whom?" },
+    { "op": "remark", "on": "ke", "quote": "\\gamma m v", "text": "this should be the integral, not the product" },
+    { "op": "remark", "on": "db", "quote": "a phrase that is gone", "text": "is this the replica?" },
+    { "op": "remark", "line": 1, "quote": "forwards the call", "text": "forwards where?" }
+  ],
+  "focus": 2
+}

@@ -105,11 +105,19 @@ Four fields only some kinds read:
 ## The reader talking back
 
 A `remark` is the person's, not yours, and it is its own op so that nothing an
-agent can send removes one. It lands in the script beside what was said, in the
+agent can send removes or forges one: `POST /op` refuses `remark` and `unremark`,
+inside an `amend` too, unless the request carries a same-origin `Origin` header —
+which the board page sends and the MCP server and the CLI do not. It lands in the script beside what was said, in the
 order it happened, with `by: "reader"`. `on` is a box id or an arrow (`from>to`);
 `line` is a line of the script, counted from 1 as the rail shows them; `quote`
 picks out some of its words. `on` rather than `at` because every logged op is
 stamped with `at`, the time it landed.
+
+`said` is the moment it was made, stamped on first landing and carried by the
+logged op, so a restore does not re-stamp it. Where the quoted words are on a
+box, an arrow's label or a note, they are washed and underlined in the reader's
+pen and the leader starts at them; a formula cannot be measured, so there the
+words lead the remark instead.
 
 A quote is never an offset. When the words no longer match — the label was
 amended — the remark falls back to the whole box or line and says so; it never

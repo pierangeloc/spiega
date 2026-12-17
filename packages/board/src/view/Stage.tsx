@@ -84,7 +84,10 @@ export function Stage({ model, dispatch }: {
     dispatch({
       type: 'layoutMeasured',
       canvas: { w: drawing.width, h: drawing.height },
-      boxes: drawing.boxes,
+      /* The reader's remarks are measured with the boxes, as `remark-<line>`: they
+         stay lit whatever step is, so the camera framing a step has to be able to
+         take them in (update.ts, withFrameStep). */
+      boxes: { ...drawing.boxes, ...Object.fromEntries(drawing.callouts.filter(p => p.c.by === 'reader').map(p => [p.c.id, p.box])) },
       offset: drawing.offset,
     });
   }, [dispatch, drawing]);

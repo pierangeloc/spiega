@@ -229,6 +229,11 @@ const RemarkOp = Schema.Struct({
   line: num,
   quote: str,
   text: Schema.String,
+  /* When it was written, in ms. Stamped by the reducer on the first landing and
+     carried by the logged op from then on, so a restore or a compaction gives
+     the remark back the moment it was made and not the moment it was replayed:
+     "what has the agent been shown" is keyed on it. */
+  said: num,
 });
 
 /* A person taking back their own remark. `line` is the remark's place in the

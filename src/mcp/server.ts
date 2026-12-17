@@ -476,6 +476,12 @@ async function call(name: string | undefined, args: Args = {}): Promise<string> 
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ all: args.all === true }),
       });
+      /* A refusal or a board that is gone answers with a body that is not a list
+         of remarks; saying what it did say beats a TypeError on `.length`. */
+      if (!r.ok) {
+        const why: { error?: string } | null = await r.json().catch(() => null);
+        throw new Error(`could not read the remarks: ${r.status} ${why?.error ?? r.statusText}`);
+      }
       const b: { remarks: Remark[] } = await r.json();
       const { sayRemarks } = await import('../board/remarks.js');
       return sayRemarks(b.remarks, { all: args.all === true });

@@ -8,6 +8,7 @@
 
 import { applyOps, emptyBoard, type Op } from '../../../../src/board/state.js';
 import { fitView, frame, litKeys, unionBox, type View } from '../../../../src/board/camera.js';
+import { isRemark } from '../../../../src/board/remarks.js';
 import { clickNode, clickStep } from '../../../../src/board/script.js';
 import { locate, nextRate, worthAnOutline } from '../../../../src/board/tape.js';
 import type { Cmd } from './cmd.js';
@@ -78,7 +79,14 @@ function withFrameStep(model: Model, smooth = true): Model {
   if (!surface || surface.active == null) return model;
   const step = surface.flow[surface.active];
   if (!step) return model;
-  const subject = unionBox(model.camera.boxes, litKeys(step));
+  /* A remark is a reply to the explanation and stays lit whatever step is, so
+     one aimed at something this step lights belongs in its frame: a camera that
+     frames the boxes and cuts the remark about them off at the edge has
+     hidden the reader's own words from them. */
+  const lit = litKeys(step);
+  const remarks = surface.transcript.flatMap((r, i) =>
+    (isRemark(r) && !r.gone && r.on != null && (lit.includes(r.on) || step.edge === r.on) ? [`remark-${i}`] : []));
+  const subject = unionBox(model.camera.boxes, [...lit, ...remarks]);
   if (!subject || model.camera.stage.w <= 0 || model.camera.stage.h <= 0) return model;
   const nextView = frame({
     subject,

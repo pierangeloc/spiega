@@ -356,9 +356,12 @@ useful thing anyone says about a formula. Where those words have gone from the
 board, the remark says so and is still about that box or line.
 
 Answer it in your next explanation — say what you think of it, and amend the
-drawing if they are right. You cannot remove or edit a remark, and `board_draw`
-does not offer one: only the person can take their own back. What you were
-shown once is not shown again, and you cannot reset that.
+drawing if they are right. You cannot remove, edit or write a remark: the board
+server refuses `remark` and `unremark` unless the request comes from the board
+page itself, and says so. Only the person can take their own back. What you were
+shown once is not shown again, and you cannot reset that. Each remark comes back
+with its raw anchor too — `on` (a box id or `from>to`) or `line` (a line of the
+script) — and the `quote`, so you can find the words it picked out.
 
 ## Finishing
 
