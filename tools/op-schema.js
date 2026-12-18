@@ -50,6 +50,10 @@ export const OWN_TOOL = {
   profile: 'board_open',
   amend: 'board_amend',
   clear: 'board_clear',
+  // The reader's, written from the board page. An agent answers one and never
+  // sends or deletes one (#44), so it is told how to read them, not how to make them.
+  remark: 'board_remarks',
+  unremark: 'board_remarks',
 };
 
 /* Fields the union accepts and the advertisement hides, found by the leading

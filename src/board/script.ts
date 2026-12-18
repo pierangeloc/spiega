@@ -25,6 +25,7 @@
    ============================================================ */
 
 import { litKeys } from './camera.js';
+import { isRemark } from './remarks.js';
 import type { Board, Chapter } from './state.js';
 
 export type LineState = { step: number | null, state: 'on' | 'off' | 'free' | 'idle' };
@@ -69,7 +70,18 @@ export function scriptSteps(board?: Surface): (number | null)[] {
     else if (e.op === 'say') whileLit.push(lit);
   }
 
-  return t.map((e, i) => {
+  /* The transcript holds the reader's remarks as well as what was said (#44),
+     and the walk above counts `say` ops only. So the line that is the nth *said*
+     is found by counting the said, not by its place in the transcript: a remark
+     in the middle would otherwise shift every line after it onto the wrong
+     step, and nothing would crash — the highlighting would just be wrong. A
+     remark is about no step, and is never dimmed by one. */
+  let said = 0;
+  return t.map(e => {
+    if (isRemark(e)) return null;
+    const i = said++;
+    // untied on purpose: the log walk below would otherwise tie it straight back
+    if (e.untied) return null;
     if (e.step != null) return clamp(Number(e.step));
     if (e.edge != null && byEdge.has(e.edge)) return byEdge.get(e.edge) ?? null;
     return clamp(whileLit[i] ?? null);
@@ -101,13 +113,20 @@ export function groupRuns(board?: Surface): GroupRun[] {
   const flow = board?.flow || [];
   const names = board?.groups || {};
   const runs: GroupRun[] = [];
+  const t = board?.transcript || [];
+  // the line said before this one: the reader's remarks sit between lines
+  // without interrupting the phase those lines are in
+  let before = -1;
   at.forEach((step, line) => {
+    if (t[line] && isRemark(t[line])) return;
+    const prev = before;
+    before = line;
     const id = step == null ? null : (flow[step]?.group || null);
     if (!id) return;
     const last = runs[runs.length - 1];
     // a group nobody declared is shown as its own id: an undeclared phase is
     // a missing label, not a mistake worth dropping the header over
-    if (last && last.id === id && last.to === line - 1) last.to = line;
+    if (last && last.id === id && last.to === prev) last.to = line;
     else runs.push({ id, label: names[id] ?? id, from: line, to: line });
   });
   return runs;
@@ -202,6 +221,7 @@ export function clickNode(
    anyway. */
 export function tagReport(board?: Surface): TagReport {
   const at = scriptSteps(board);
+  const t = board?.transcript || [];
   const tagged: { step: number, line: number }[] = [];
   at.forEach((step, line) => { if (step != null) tagged.push({ step, line }); });
   const backwards: BackwardsTag[] = [];
@@ -211,7 +231,7 @@ export function tagReport(board?: Surface): TagReport {
     }
   }
   return {
-    lines: at.length,
+    lines: t.filter(e => !isRemark(e)).length,
     tagged: tagged.length,
     steps: board?.flow?.length || 0,
     backwards,

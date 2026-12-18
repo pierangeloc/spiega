@@ -114,6 +114,13 @@ export const Callout = Schema.Struct({
   label: str,
   side: str,
   wrap: num,
+  /* Set only by the renderer, on the callouts it makes out of the reader's
+     remarks (#44): never on the board and never sent. `by` is whose hand it is
+     drawn in, `quote` the words it picked out, and `note` what the board has to
+     confess about where it landed. */
+  by: Schema.optionalKey(Schema.Literal('reader')),
+  quote: str,
+  note: str,
 });
 
 /* A hop of the flow. The step names its group and never the other way round:
@@ -136,12 +143,28 @@ export const FlowStep = Schema.Struct({
 });
 
 /* A line of the script. `step` counts from 0 here; the op vocabulary counts
-   from 1, because that is the number shown on the board. */
+   from 1, because that is the number shown on the board.
+
+   The transcript holds what the reader said as well as what the agent said, in
+   the order it all happened, because that interleaving is what makes a replay
+   worth having. A line with a `by` is the reader's (#44): `on` is the box or
+   arrow it is about, `line` the line of the script it is about (counted from 0
+   like `step`), `quote` the words it picked out, and `gone` is a remark its
+   author took back — kept in place so that nothing after it renumbers. */
 export const TranscriptLine = Schema.Struct({
   text: Schema.String,
   at: Schema.Finite,
   step: Schema.optionalKey(Schema.Finite),
   edge: str,
+  by: Schema.optionalKey(Schema.Literal('reader')),
+  on: str,
+  line: Schema.optionalKey(Schema.Finite),
+  quote: str,
+  gone: Schema.optionalKey(Schema.Boolean),
+  /* Taken back on purpose: `tag` with `step: off`. A line said while a step was
+     lit is tied to it by the log walk (script.ts) unless it says otherwise, and
+     deleting the tag cannot say otherwise — it is the absence of one. */
+  untied: Schema.optionalKey(Schema.Boolean),
 });
 
 /* The log is the ops themselves, plus the moment they arrived. Loose on

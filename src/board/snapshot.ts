@@ -10,7 +10,7 @@ import fs from 'node:fs';
 
 import { renderSVG } from '../render/render.js';
 import { lineStates, groupRuns } from './script.js';
-import { PAPER, PANEL, INK, MUTED, RULE, SOFT, ACCENT, MONO, paperTexture } from '../render/theme.js';
+import { PAPER, PANEL, INK, MUTED, RULE, SOFT, ACCENT, SHADOW, MONO, paperTexture } from '../render/theme.js';
 import type { Board } from './state.js';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -73,6 +73,8 @@ export function snapshotHTML(board: Board, { active = null, title = null }: Snap
   const phases = new Map(groupRuns(board).map(r => [r.from, r.label]));
   const said = (board.transcript || []).map((t, i) => {
     const { step: sn, state } = states[i];
+    // what the reader wrote back is set apart from what was said, as on the board
+    if (t.by === 'reader') return t.gone ? '' : `<li class="remark"><span class="tag">remark</span>${esc(t.text)}</li>`;
     const cls = state === 'idle' || state === 'free' ? '' : ` class="${state}"`;
     const hasPhase = phases.has(i);
     const head = hasPhase ? `<li class="phase">${mdish(phases.get(i))}</li>` : '';
@@ -113,6 +115,8 @@ ${favicon()}
   li .tag{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:${MUTED};font-weight:700;margin-bottom:2px}
   li.on .tag{color:${ACCENT}}
   li.off{opacity:.45}
+  li.remark{border-style:dashed;border-color:${SHADOW}}
+  li.remark .tag{color:${SHADOW}}
   /* a phase heading, not a card: no border, no background, a rule beside it */
   li.phase{background:none;border:0;border-radius:0;padding:4px 2px 0;font-size:10px;font-weight:700;
     letter-spacing:.13em;text-transform:uppercase;color:${MUTED};display:flex;align-items:center;gap:8px}

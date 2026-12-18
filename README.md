@@ -228,6 +228,7 @@ drawing anything again:
 
 ```bash
 spiega script                      # the lines, numbered, and what each is tied to
+spiega remarks                     # what the reader wrote back on the board that you have not seen yet
 spiega tag --match "wheel slip" --step 7
 ```
 

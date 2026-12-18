@@ -6,8 +6,9 @@
    `map`, `script`, `tape`), and every side effect leaves as a `Cmd`.
    ============================================================ */
 
-import { applyOps, emptyBoard } from '../../../../src/board/state.js';
+import { applyOps, emptyBoard, type Op } from '../../../../src/board/state.js';
 import { fitView, frame, litKeys, unionBox, type View } from '../../../../src/board/camera.js';
+import { isRemark } from '../../../../src/board/remarks.js';
 import { clickNode, clickStep } from '../../../../src/board/script.js';
 import { locate, nextRate, worthAnOutline } from '../../../../src/board/tape.js';
 import type { Cmd } from './cmd.js';
@@ -15,6 +16,7 @@ import {
   chapterFromHash,
   clampRate,
   cloneBoard,
+  canRemark,
   computeTape,
   currentSurface,
   FLOW_TICK_MS,
@@ -77,7 +79,14 @@ function withFrameStep(model: Model, smooth = true): Model {
   if (!surface || surface.active == null) return model;
   const step = surface.flow[surface.active];
   if (!step) return model;
-  const subject = unionBox(model.camera.boxes, litKeys(step));
+  /* A remark is a reply to the explanation and stays lit whatever step is, so
+     one aimed at something this step lights belongs in its frame: a camera that
+     frames the boxes and cuts the remark about them off at the edge has
+     hidden the reader's own words from them. */
+  const lit = litKeys(step);
+  const remarks = surface.transcript.flatMap((r, i) =>
+    (isRemark(r) && !r.gone && r.on != null && (lit.includes(r.on) || step.edge === r.on) ? [`remark-${i}`] : []));
+  const subject = unionBox(model.camera.boxes, [...lit, ...remarks]);
   if (!subject || model.camera.stage.w <= 0 || model.camera.stage.h <= 0) return model;
   const nextView = frame({
     subject,
@@ -167,6 +176,11 @@ function stopPlaybackCmds(model: Model): { model: Model, cmds: Cmd[] } {
   return { model: { ...model, playback }, cmds };
 }
 
+/* An op for a chapter the reader is looking at. The live chapter takes it as it
+   is; a finished one is amended, which is how anything is aimed at one. */
+const aimed = (model: Model, op: Op): Op =>
+  model.viewing == null ? op : { op: 'amend', chapter: model.viewing + 1, ops: [op] };
+
 function focusStep(model: Model, step: number | null): UpdateResult {
   if (model.replay.active || !model.board) return noCmds(model);
   const prevActive = currentSurface(model)?.active ?? null;
@@ -205,6 +219,8 @@ function selectChapter(model: Model, rawChapter: ChapterRef, keepTape = false): 
     chapterStep,
     mapOpen: false,
     codePeek: null,
+    remarking: null,
+    contextMenu: null,
     changed: removeChanged(model.changed, chapter),
   };
 
@@ -227,7 +243,7 @@ function selectChapter(model: Model, rawChapter: ChapterRef, keepTape = false): 
 
 function openMap(model: Model, keepTape = false): UpdateResult {
   if (model.replay.active) return noCmds(model);
-  let nextModel: Model = { ...model, mapOpen: true, codePeek: null };
+  let nextModel: Model = { ...model, mapOpen: true, codePeek: null, remarking: null, contextMenu: null };
   const cmds: Cmd[] = [];
   if (!keepTape) {
     const tapeWhole = worthAnOutline(model.board);
@@ -552,6 +568,9 @@ function transition(model: Model, msg: Msg): UpdateResult {
 
     case 'clickNode': {
       if (model.replay.active) return noCmds(model);
+      if (model.remarkMode && canRemark(model)) {
+        return noCmds({ ...model, remarking: { chapter: model.viewing, on: msg.nodeId }, remarkMode: false });
+      }
       const surface = currentSurface(model);
       const want = clickNode(surface ?? undefined, msg.nodeId, surface?.active ?? null);
       if (want === undefined) return noCmds(model);
@@ -820,6 +839,8 @@ function transition(model: Model, msg: Msg): UpdateResult {
         return noCmds(model);
       }
       if (key === 'Escape') {
+        if (model.contextMenu) return noCmds({ ...model, contextMenu: null });
+        if (model.remarking || model.remarkMode) return noCmds({ ...model, remarking: null, remarkMode: false });
         if (model.codePeek) return noCmds({ ...model, codePeek: null });
         if (model.exportMenuOpen) return noCmds({ ...model, exportMenuOpen: false });
         if (model.replay.active) return stopReplay(model);
@@ -867,6 +888,56 @@ function transition(model: Model, msg: Msg): UpdateResult {
 
     case 'closeCodePeek':
       return model.codePeek ? noCmds({ ...model, codePeek: null }) : noCmds(model);
+
+    case 'remarkStart': {
+      if (!canRemark(model)) return noCmds(model);
+      const quote = msg.quote?.trim();
+      return noCmds({
+        ...model, remarkMode: false, codePeek: null, contextMenu: null,
+        remarking: { chapter: model.viewing, ...(msg.on != null ? { on: msg.on } : { line: msg.line }), ...(quote ? { quote } : {}) },
+      });
+    }
+
+    case 'remarkCancel':
+      return noCmds({ ...model, remarking: null, remarkMode: false });
+
+    case 'toggleRemarkMode':
+      return noCmds(canRemark(model) ? { ...model, remarkMode: !model.remarkMode, remarking: null, contextMenu: null } : model);
+
+    /* Only remarking lives on the menu so far, so a board that cannot be
+       written on opens none and the browser's own menu shows instead. */
+    case 'openContextMenu':
+      if (!canRemark(model)) return noCmds(model);
+      return noCmds({
+        ...model,
+        contextMenu: { on: msg.on, x: msg.x, y: msg.y },
+        remarkMode: false, codePeek: null, exportMenuOpen: false, legendOpen: false,
+      });
+
+    case 'closeContextMenu':
+      return model.contextMenu ? noCmds({ ...model, contextMenu: null }) : noCmds(model);
+
+    /* Sent as the op it is. The page never adds the remark to its own copy of
+       the board: the server's patch brings it back, so what is on screen is
+       what was saved, and a remark that was refused is not shown as if it
+       landed. */
+    case 'remarkSend': {
+      const draft = model.remarking;
+      const text = msg.text.trim();
+      if (!draft || !text) return noCmds(model);
+      const quote = msg.quote?.trim();
+      const op: Op = {
+        op: 'remark', text,
+        ...(draft.on != null ? { on: draft.on } : { line: (draft.line ?? 0) + 1 }),
+        ...(quote ? { quote } : {}),
+      };
+      return [{ ...model, remarking: null }, [{ type: 'postOps', ops: [aimed({ ...model, viewing: draft.chapter }, op)] }]];
+    }
+
+    case 'remarkDelete': {
+      if (!canRemark(model)) return noCmds(model);
+      return [model, [{ type: 'postOps', ops: [aimed(model, { op: 'unremark', line: msg.line + 1 })] }]];
+    }
 
     case 'requestExport': {
       if (model.exported || !model.board) return noCmds({ ...model, exportMenuOpen: false });

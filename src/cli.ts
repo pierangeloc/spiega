@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BoardSpec } from './spec.js';
 import type { Board } from './board/state.js';
+import type { Remark } from './board/remarks.js';
 import type { Registered } from './board/server.js';
 
 /* The first thing that runs, before any of the modules below are imported.
@@ -124,6 +125,7 @@ const FLAGS: Record<string, string[]> = {
   say: ['step', 'edge'],
   tag: ['step', 'edge', 'match'],
   step: [], script: [], replay: [], settle: [],
+  remarks: ['all'],
   chapter: [], chapters: [],
   clear: ['keep-title', 'force'],
   render: ['o', 'out', 'step'],
@@ -300,6 +302,7 @@ const HELP = `spiega — a hand-drawn board an agent draws on while it explains
   say  <text> [--step N]        put a line in the transcript beside the drawing
   step [N|next|prev|off]        light up one step of the flow
   script                        list the lines, numbered, with the step each is tied to
+  remarks [--all]               what the reader wrote back on the board that you have not seen yet
   tag <N> --step M              tie line N to step M (--match TEXT, --step off)
   replay                        play the board back from its own log, as a movie
   settle                        tidy the finished board once and freeze its positions
@@ -385,7 +388,7 @@ const FLAG_HELP: Record<string, readonly [string, string]> = {
   profiles: ['A,B', 'comma-separated reading profiles to frame the board under'],
   viewport: ['WxH', 'frame every panel in this viewport (default: each profile’s own, 1440x900)'],
   o: ['FILE', 'output file'], out: ['FILE', 'output file (alias for -o on render and snapshot)'],
-  all: ['', 'stop all boards'], server: ['', 'stop the shared server'],
+  all: ['', 'stop all boards, or read every remark again'], server: ['', 'stop the shared server'],
   detect: ['', 'show detected install targets without writing files'],
   list: ['', 'list available install targets or benchmark models'],
   path: ['', 'update shell PATH'], 'no-path': ['', 'leave shell PATH unchanged'],
@@ -407,6 +410,7 @@ const COMMAND_HELP: Record<string, readonly [string, string]> = {
   tag: ['<N> --step M', 'Tie a transcript line to a step (or use --match TEXT and --step off).'],
   step: ['[N|next|prev|off]', 'Light a step in the flow.'],
   script: ['', 'List transcript lines with their step links.'],
+  remarks: ['[--all]', 'Print what the reader wrote on the board that you have not seen yet; --all reads them again.'],
   replay: ['', 'Play the board back from its op log.'],
   settle: ['', 'Tidy the board once and freeze its positions.'],
   chapter: ['<TITLE>', 'Start the next chapter, keeping the current one.'],
@@ -662,7 +666,10 @@ const main = async () => {
       console.log(heading('spiega script'));
       at.forEach((step, i) => {
         const tag = step == null ? c.dim(` ${g.dot} `) : c.accent(` ${String(step + 1).padStart(2)}`);
-        const text = b.transcript[i].text.replace(/\n/g, ' ');
+        const line = b.transcript[i];
+        const text = line.text.replace(/\n/g, ' ');
+        // the reader's remarks are numbered with the lines, since `tag` counts them, but they are not the script
+        if (line.by === 'reader') return void console.log(`  ${c.dim(String(i + 1).padStart(3))}${c.dim(' \u21b3 ')} ${c.dim(`reader: ${text.slice(0, 80)}`)}`);
         console.log(`  ${c.dim(String(i + 1).padStart(3))}${tag}  ${text.slice(0, 88)}`);
       });
 
@@ -683,6 +690,25 @@ const main = async () => {
       }
       console.log('');
       return;
+    }
+
+    /* What the person looking at the board wrote back on it (#44). The same
+       watermark as the MCP tool's, on the server: asking advances it, and
+       nothing here can move it back. */
+    case 'remarks': {
+      const url = await boardURL({ autostart: false });
+      if (!url) die('spiega remarks: no board is running');
+      const all = !!flag('all');
+      const r = await fetch(url + '/remarks', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ all }),
+      });
+      if (!r.ok) {
+        const why: { error?: string } | null = await r.json().catch(() => null);
+        die(`spiega remarks: the board answered ${r.status} ${why?.error ?? r.statusText}`);
+      }
+      const { remarks }: { remarks: Remark[] } = await r.json();
+      const { sayRemarks } = await import('./board/remarks.js');
+      return void console.log(sayRemarks(remarks, { all }));
     }
 
     case 'step': {

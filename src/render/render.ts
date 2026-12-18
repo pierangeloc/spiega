@@ -9,13 +9,15 @@
 import { PAPER, INK, MUTED, ACCENT, PANEL, handFilter } from './theme.js';
 import { roughRect, stroke, fill, text, hashSeed, pillSize, tagLines } from './ink.js';
 import { drawNode, drawBoundary, drawBoundaryCard, inkAt, inkSpan } from './glyphs.js';
-import { drawEdge, planEdges, edgeKey } from './edges.js';
+import { drawEdge, edgeTag, planEdges, edgeKey } from './edges.js';
 import type { Hop } from './edges.js';
-import { drawCallout } from './callout.js';
+import { drawCallout, type Span } from './callout.js';
+import { isRemark, standing } from '../board/remarks.js';
 import { planFloating } from './floating.js';
+import { runsOf, spanOf, type Run } from './span.js';
 import { assign, layout, boundaryShapes, pieceNames, hopRow, HOP_AIR, HOP_END } from './layout.js';
 
-import type { Board, Edge, FlowStep } from '@spiega/core';
+import type { Board, Callout, Edge, FlowStep } from '@spiega/core';
 import type { Placed } from './layout.js';
 
 /* Where a boundary's card sits, in the corner-based form the drawing takes.
@@ -164,6 +166,26 @@ function notchSides(nodes: Board['nodes'], edges: Board['edges']): Record<string
   return out;
 }
 
+/* The reader's remarks on a box or an arrow, as the callouts they are drawn
+   through (#44): no new geometry, only a different pen and a wider measure, and
+   no cap on the lines, because nothing a person typed is cut off. A remark whose
+   box or arrow has gone has nothing to point at and is not drawn here; it is
+   still in the rail, which says so. */
+const REMARK_WRAP = 30;
+function remarkCallouts(spec: Board): Callout[] {
+  const out: Callout[] = [];
+  (spec.transcript || []).forEach((r, i) => {
+    if (!isRemark(r) || r.gone || r.on == null) return;
+    if (!spec.nodes.some(n => n.id === r.on) && !spec.edges.some(e => `${e.from}>${e.to}` === r.on)) return;
+    const note = standing(spec, i);
+    out.push({
+      id: `remark-${i}`, at: r.on, label: r.text, by: 'reader', wrap: REMARK_WRAP, side: 'above-right',
+      ...(r.quote ? { quote: r.quote } : {}), ...(note ? { note } : {}),
+    });
+  });
+  return out;
+}
+
 export function renderSVG(
   spec: Board,
   { active, placed = null, margin = 0, hand = true }: {
@@ -214,8 +236,35 @@ export function renderSVG(
     .filter(b => b.shapes.length)
     .map(b => ({ ...b, names: pieceNames(b.label, b.shapes) }));
   const hopsFor = (r: { e: Edge, key: string }) => hopsOf(r, steps, active ?? null, stepFor);
+  /* Where the words a remark quoted are, read back off the lettering as drawn
+     (span.ts). A box's own lettering is drawn here once more for the purpose;
+     an arrow's is the tag as it was placed. A formula is typeset by the page
+     over an empty box, so there is nothing to find on it. */
+  const found = (runs: Run[], quote: string): Span | null => {
+    const rects = spanOf(runs, quote);
+    return rects ? { rects, avoid: runs.map(r => r.rect) } : null;
+  };
+  const spanFor = (c: Callout, placed: Map<string, { at: number[] }>): Span | null => {
+    if (c.by !== 'reader' || !c.quote) return null;
+    const at = String(c.at);
+    const n = nodes.find(x => x.id === at);
+    if (n) {
+      if (n.kind === 'formula' || !boxes[n.id]) return null;
+      return found(runsOf(`<g>${drawNode(n, boxes[n.id], notches[n.id], false)}</g>`), c.quote);
+    }
+    const r = planned.find(p => p.key === at);
+    if (!r) return null;
+    for (const h of hopsFor(r)) {
+      const t = placed.get(h.key);
+      if (!t) continue;
+      const hit = found(runsOf(`<g>${edgeTag([t.at[0], t.at[1]], h.step, h.label, { lit: false, seed: 0 })}</g>`), c.quote);
+      if (hit) return hit;
+    }
+    return null;
+  };
   const { tags, tabs, callouts: calls, refs } = planFloating({
-    planned, boxes, nodes, callouts: spec.callouts, boundaries, stepFor, hopsFor });
+    planned, boxes, nodes, callouts: [...(spec.callouts || []), ...remarkCallouts(spec)], boundaries, stepFor, hopsFor,
+    spans: (c, placed) => spanFor(c, placed) });
   const floats = [...calls.map(p => p.box),
     ...[...tags.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),
     ...[...tabs.values()].map(t => ({ x: t.at[0] - t.w / 2, y: t.at[1] - t.h / 2, w: t.w, h: t.h })),

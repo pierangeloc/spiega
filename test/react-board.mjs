@@ -96,6 +96,80 @@ test('the transcript rail carries every line, tagged with its step', () => {
   assert.ok(html.includes('It runs again for every fix that arrives.'));
 });
 
+test('the reader\'s remarks sit in the rail in their own voice, and the box to write one is outside the stage', () => {
+  const ops = [
+    { op: 'node', id: 'orders', label: 'Orders' },
+    { op: 'say', text: 'Orders retries three times.' },
+    { op: 'remark', on: 'orders', quote: 'seven', text: 'five, not three' },
+    { op: 'remark', line: 1, text: 'gone soon' },
+    { op: 'unremark', line: 3 },
+  ];
+  const store = createFixtureStore({ ops, railOpen: true });
+  store.dispatch({ type: 'linkChanged', status: 'idle' });
+  let html = renderBoard(store);
+  assert.equal(count(html, 'class="said remark"'), 1, 'one standing, the one taken back is not shown');
+  assert.ok(html.includes('five, not three'));
+  assert.ok(!html.includes('gone soon'));
+  assert.ok(html.includes('those words are no longer there'), 'and it says where it landed');
+  assert.equal(count(html, 'class="remark-add"'), 1, 'a way to remark on the one line that was said');
+  assert.ok(html.includes('class="remark-x"'), 'and a way for the author to take theirs back');
+  assert.ok(!html.includes('id="remark-input"'));
+
+  store.dispatch({ type: 'remarkStart', line: 0, quote: 'three times' });
+  html = renderBoard(store);
+  const stage = html.slice(html.indexOf('id="stage"'), html.indexOf('id="remark-input"'));
+  assert.ok(html.includes('id="remark-input"'));
+  assert.ok(html.indexOf('id="remark-input"') > html.indexOf('</main>'),
+    'a sibling of the page\'s panes, so the stream re-rendering the drawing cannot wipe it');
+  assert.ok(stage.length > 0 && !stage.includes('<textarea'));
+});
+
+test('the words the reader picked out of a line are marked in the rail, and only where they still are', () => {
+  const ops = [
+    { op: 'say', text: 'The gateway checks the **token** first, then forwards it.' },
+    { op: 'remark', line: 1, quote: 'forwards it', text: 'forwards where?' },
+    { op: 'remark', line: 1, quote: 'not in the line', text: 'lost' },
+  ];
+  const html = renderBoard(createFixtureStore({ ops, railOpen: true }));
+  assert.equal(count(html, '<mark class="remark-span">'), 1, 'the one that matches');
+  assert.ok(html.includes('<mark class="remark-span">forwards it</mark>'));
+  assert.ok(html.includes('those words are not in that line'), 'and the other says it fell back');
+});
+
+test('a right-click on a box or an arrow offers a remark on it, without the mode first', () => {
+  const ops = [
+    { op: 'node', id: 'orders', label: 'Orders' },
+    { op: 'node', id: 'db', label: 'DB' },
+    { op: 'edge', from: 'orders', to: 'db' },
+  ];
+  const store = createFixtureStore({ ops, railOpen: true });
+  store.dispatch({ type: 'linkChanged', status: 'idle' });
+  store.dispatch({ type: 'openContextMenu', on: 'orders>db', x: 40, y: 60 });
+  let html = renderBoard(store);
+  assert.ok(html.includes('id="context-menu"'));
+  assert.ok(html.includes('Remark on this arrow'));
+
+  store.dispatch({ type: 'keyDown', key: 'Escape' });
+  assert.equal(store.getSnapshot().contextMenu, null, 'Esc closes the menu');
+
+  store.dispatch({ type: 'openContextMenu', on: 'orders', x: 40, y: 60 });
+  assert.ok(renderBoard(store).includes('Remark on this box'));
+  store.dispatch({ type: 'remarkStart', on: 'orders' });
+  const model = store.getSnapshot();
+  assert.equal(model.contextMenu, null, 'choosing the item closes the menu');
+  assert.equal(model.remarking?.on, 'orders', 'and opens the input on that box');
+  html = renderBoard(store);
+  assert.ok(html.includes('id="remark-input"') && !html.includes('id="context-menu"'));
+});
+
+test('a file cannot be written on: no remark buttons in an export', () => {
+  const store = fixtureStore(true);
+  const html = renderBoard(store);
+  assert.ok(!html.includes('remark-add') && !html.includes('remark-mode'));
+  store.dispatch({ type: 'openContextMenu', on: 'predict', x: 0, y: 0 });
+  assert.equal(store.getSnapshot().contextMenu, null, 'nor a menu to start one from');
+});
+
 test('an empty transcript says so, as the old rail does', () => {
   const store = fixtureStore(true);
   store.dispatch({ type: 'stateReceived', board: emptyBoard(), full: true });

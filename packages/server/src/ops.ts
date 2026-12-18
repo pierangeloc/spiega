@@ -24,11 +24,43 @@ import type { BoardEntry } from './store.js';
    Anything that is not an op at all goes through untouched, for the reducer to
    refuse: `applyOps` promises never to throw on input, and it says that one
    well already. */
-const screen = (ops: unknown): { ops: Array<unknown>; errors: Array<string> } => {
+const field = (v: unknown, key: string): unknown =>
+  v !== null && typeof v === 'object' ? Reflect.get(v, key) : undefined;
+
+/* The reader's ops, wherever they are hiding. A remark is the person's, and it
+   is its own op so that nothing an agent can send removes or forges one (#44);
+   leaving them out of the advertised schema only hides them, so the door
+   refuses them too, nested inside an amendment included. */
+const READER_OPS = new Set(['remark', 'unremark']);
+const readers = (op: unknown): string | null => {
+  const name = field(op, 'op');
+  if (typeof name !== 'string') return null;
+  if (READER_OPS.has(name)) return name;
+  if (name !== 'amend') return null;
+  const inner = field(op, 'ops');
+  for (const one of Array.isArray(inner) ? inner : [inner]) {
+    const found = readers(one);
+    if (found) return found;
+  }
+  return null;
+};
+
+const screen = (
+  ops: unknown,
+  fromPage: boolean,
+): { ops: Array<unknown>; errors: Array<string> } => {
   const list: ReadonlyArray<unknown> = Array.isArray(ops) ? ops : [ops];
   const kept: Array<unknown> = [];
   const errors: Array<string> = [];
   for (const op of list) {
+    const reader = fromPage ? null : readers(op);
+    if (reader) {
+      errors.push(
+        `${reader}: remarks are the reader's, written from the board page; this request carries no ` +
+        `same-origin Origin header, so it did not come from it. Answer a remark with board_say, ` +
+        `and read them with board_remarks.`);
+      continue;
+    }
     const why = reasonFor(op);
     if (why) errors.push(why);
     else kept.push(op);
@@ -38,9 +70,6 @@ const screen = (ops: unknown): { ops: Array<unknown>; errors: Array<string> } =>
      question nobody asked by refusing that too. */
   return { ops: kept, errors };
 };
-
-const field = (v: unknown, key: string): unknown =>
-  v !== null && typeof v === 'object' ? Reflect.get(v, key) : undefined;
 
 /* The chapter a number names, counting from one as the strip does. The last
    number is the chapter being drawn on, which lives on the board itself. */
@@ -65,8 +94,13 @@ export interface Drawn {
    even reading `ops.ops` is here, because applyOps refuses what it can see is
    wrong and this is for what it cannot, so a malformed batch still costs one
    request rather than the process. A throw is the caller's to turn into a
-   500. */
-export const draw = (entry: BoardEntry, body: unknown): Drawn => {
+   500.
+
+   `fromPage` is whether the request carried an Origin header, which the
+   security middleware has already required to be this server's own: only a
+   browser page sends one, and Node's `fetch`, in the MCP server and the CLI,
+   sends none. It is what lets the reader's ops through (#44). */
+export const draw = (entry: BoardEntry, body: unknown, fromPage = false): Drawn => {
   const { board } = entry;
   /* Decoded against the op Schema before the reducer sees any of it, so a
      field that is wrong comes back named — `edge: Missing key at ["to"]`, not
@@ -77,7 +111,7 @@ export const draw = (entry: BoardEntry, body: unknown): Drawn => {
      spread whatever they carry onto the board, the renderer reads fields the
      Schema does not name, and decoding would quietly strip them. */
   const batch = field(body, 'ops');
-  const screened = screen(body && batch ? batch : body);
+  const screened = screen(body && batch ? batch : body, fromPage);
   const result = applySettlingOps(board, screened.ops as Parameters<typeof applySettlingOps>[1]);
   const { fresh, warnings, applied } = result;
   const errors = [...screened.errors, ...result.errors];

@@ -20,6 +20,12 @@ Your terminal answer stays the explanation. The board is not a transcript of it
 and not a summary of it: it holds the few nouns and arrows that are hard to keep
 in your head while reading.
 
+**The person can write back on it.** They remark on a box, an arrow or a line of
+the script, often on a few words of it, and nothing tells you they did. Before
+you answer **any follow-up about a board you drew** — or when they say they left
+a remark, a note or a comment — read them: `board_remarks` (MCP) or
+`spiega remarks`. See "When the person writes back" below.
+
 ## Starting
 
 ```bash
@@ -357,6 +363,34 @@ Every box, line and spoken word in sequence, camera following, captions over
 the picture. **Never re-draw an explanation in order to show it again** — the
 log is already there. Offer a replay when a long explanation lands all at once,
 or when someone asks to see it once more; it is the cheapest thing in the tool.
+
+## When the person writes back
+
+The board page lets the person answer the explanation: a remark on a box or an
+arrow (the remark button over the drawing, then click it), or on a line of the
+script (the remark button on the line, with some of its words selected to pick
+them out). A remark is theirs. It is drawn in blue ink beside what it is about,
+and it stays lit whichever step is lit. You never see it unless you ask:
+
+```bash
+spiega remarks          # what you have not been shown yet, oldest first
+spiega remarks --all    # every remark still on the board, when they say "look again"
+```
+
+MCP: `board_remarks`, with `all: true` for the second. Call it **before you
+answer any follow-up about a board you drew**, and whenever they mention having
+left something on it. Each remark comes with its chapter and line, what it is
+about, and the words it picked out — "this term, not that one" is the most
+useful thing anyone says about a formula. Where those words have gone from the
+board, the remark says so and is still about that box or line.
+
+Answer it in your next explanation — say what you think of it, and amend the
+drawing if they are right. You cannot remove, edit or write a remark: the board
+server refuses `remark` and `unremark` unless the request comes from the board
+page itself, and says so. Only the person can take their own back. What you were
+shown once is not shown again, and you cannot reset that. Each remark comes back
+with its raw anchor too — `on` (a box id or `from>to`) or `line` (a line of the
+script) — and the `quote`, so you can find the words it picked out.
 
 ## Finishing
 

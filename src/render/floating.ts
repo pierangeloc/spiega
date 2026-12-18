@@ -45,7 +45,7 @@
 import { tagBox } from './edges.js';
 import type { Hop } from './edges.js';
 import { cuts, wireCuts, toSegment, toLine } from './geom.js';
-import { calloutCandidates, onEdges, leaderNear, target, TEXT_PAD, DOT } from './callout.js';
+import { calloutCandidates, onEdges, leaderNear, target, TEXT_PAD, DOT, type Span } from './callout.js';
 import { tabSize, pillSize, tagLines } from './ink.js';
 import { CASCADE, TICK_STEP, TICK_INSET, TICK_GAP, STACK_PAD, HOP_END } from './layout.js';
 import type { Box } from './layout.js';
@@ -59,6 +59,7 @@ type Route = { e: Edge, key: string, a: Box, b: Box, pts: number[][] };
 type CalloutPlace = {
   c: Callout, tip: { x: number, y: number, kind: string }, side: string,
   lines: string[], w: number, h: number, cx: number, cy: number, box: Rect,
+  quoted: number, noted: number, span: Span | null,
 };
 /* A boundary, and the rectangles it is drawn as: one when one tells the
    truth, several when it cannot be one true rectangle. Each rectangle carries
@@ -332,7 +333,7 @@ function refPillSize(ref: CodeRef): { w: number, h: number } {
    anything else. Returns where every tag sits, keyed as the hop is, where
    every boundary's tab sits, every callout placement in the shape drawCallout
    takes, and every code-reference pill placement. */
-export function planFloating({ planned, boxes, nodes = [], callouts = [], boundaries = [], stepFor = () => null, hopsFor }: {
+export function planFloating({ planned, boxes, nodes = [], callouts = [], boundaries = [], stepFor = () => null, hopsFor, spans }: {
   planned: Route[],
   boxes: Record<string, Box>,
   nodes?: Node[],
@@ -340,6 +341,9 @@ export function planFloating({ planned, boxes, nodes = [], callouts = [], bounda
   boundaries?: Boundary[],
   stepFor?: (r: Route) => number | null,
   hopsFor?: (r: Route) => Hop[],
+  /* Where a remark's quoted words are on the drawing, asked once the tags are
+     placed, since an arrow's words are only somewhere by then (#44). */
+  spans?: (c: Callout, tags: Map<string, PlacedTag>) => Span | null,
 }): { tags: Map<string, PlacedTag>, tabs: Map<string, PlacedTag>, callouts: CalloutPlace[], refs: Map<string, PlacedTag> } {
   const obs = obstacles(boxes, planned);
   /* A callout on an edge lands its ball on the line at a point fixed by the
@@ -459,7 +463,7 @@ export function planFloating({ planned, boxes, nodes = [], callouts = [], bounda
 
   const calls: CalloutPlace[] = [];
   for (const c of callouts || []) {
-    const options: CalloutPlace[] = calloutCandidates(c, boxes, planned);
+    const options: CalloutPlace[] = calloutCandidates(c, boxes, planned, spans ? spans(c, tags) : null);
     if (!options.length) continue;
     let best = options[0], low = Infinity;
     for (const p of options) {
@@ -469,9 +473,17 @@ export function planFloating({ planned, boxes, nodes = [], callouts = [], bounda
       /* A leader is drawn over everything, so one laid across a box strikes
          through it; across a pill or an arrowhead it is only one more line. */
       const lead = leaderNear(p);
-      for (const s of obs.solids)
+      for (const s of obs.solids) {
+        // marked words are inside the box they are on, so that box is not what the leader crosses
+        if (p.tip.kind === 'span' && p.tip.x > s.rect.x && p.tip.x < s.rect.x + s.rect.w
+          && p.tip.y > s.rect.y && p.tip.y < s.rect.y + s.rect.h) continue;
         if (lead.some(([x, y]) => x > s.rect.x && x < s.rect.x + s.rect.w && y > s.rect.y && y < s.rect.y + s.rect.h))
           cost += s.float || s.weight ? WIRE : SOLID;
+      }
+      /* Nor across the words of the box it points into: a leader that left from
+         the middle line of a label would strike through the lines beneath it. */
+      if (p.span) for (const r of p.span.avoid)
+        if (leaderNear(p, 4).some(([x, y]) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h)) cost += SOLID;
       if (cost === 0) { best = p; break; }
       if (cost < low) { low = cost; best = p; }
     }

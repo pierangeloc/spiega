@@ -92,6 +92,14 @@ export type Msg =
   | { readonly type: 'toggleLegend' }
   | { readonly type: 'openCodePeek', readonly ref: CodeRef, readonly label?: string }
   | { readonly type: 'closeCodePeek' }
+  // The reader writing back (#44)
+  | { readonly type: 'remarkStart', readonly on?: string, readonly line?: number, readonly quote?: string }
+  | { readonly type: 'remarkCancel' }
+  | { readonly type: 'remarkSend', readonly text: string, readonly quote?: string }
+  | { readonly type: 'remarkDelete', readonly line: number }
+  | { readonly type: 'toggleRemarkMode' }
+  | { readonly type: 'openContextMenu', readonly on: string, readonly x: number, readonly y: number }
+  | { readonly type: 'closeContextMenu' }
   | { readonly type: 'requestExport', readonly scope: 'all' | 'chapter' }
   | { readonly type: 'setCaption', readonly caption: Caption | null };
 

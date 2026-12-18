@@ -15,6 +15,8 @@ MCP tool. Ops are applied in order and the board is their accumulation.
 | `edge` | a labelled line between two boxes | `from` `to` `label` `async` `step` `then[]` |
 | `boundary` | a dashed enclosure around several boxes | `label` `members[]` |
 | `callout` | a label joined to a point by a leader line | `at` `label` `side` |
+| `remark` | the *reader's* words on a box, an arrow or a line of the script; written from the board page, never drawn by an agent, read with `board_remarks` | `on` \| `line`, `quote`, `text` |
+| `unremark` | the reader taking their own remark back; an agent cannot send or advertise it | `line` |
 | `step` | one numbered hop of the flow | `edge` `step` `lights[]` `group` |
 | `group` | name a phase several steps belong to | `id` `label` |
 | `flow` | replace the whole flow at once | `steps[]` |
@@ -99,6 +101,31 @@ Four fields only some kinds read:
 | `replicas` | `compute` | how many boxes are stacked |
 | `depth` | `queue` | how many slots are drawn filled |
 | `notch` | `field` | which corner is notched: `left` or `right` |
+
+## The reader talking back
+
+A `remark` is the person's, not yours, and it is its own op so that nothing an
+agent can send removes or forges one: `POST /op` refuses `remark` and `unremark`,
+inside an `amend` too, unless the request carries a same-origin `Origin` header —
+which the board page sends and the MCP server and the CLI do not. It lands in the script beside what was said, in the
+order it happened, with `by: "reader"`. `on` is a box id or an arrow (`from>to`);
+`line` is a line of the script, counted from 1 as the rail shows them; `quote`
+picks out some of its words. `on` rather than `at` because every logged op is
+stamped with `at`, the time it landed.
+
+`said` is the moment it was made, stamped on first landing and carried by the
+logged op, so a restore does not re-stamp it. Where the quoted words are on a
+box, an arrow's label or a note, they are washed and underlined in the reader's
+pen and the leader starts at them; a formula cannot be measured, so there the
+words lead the remark instead.
+
+A quote is never an offset. When the words no longer match — the label was
+amended — the remark falls back to the whole box or line and says so; it never
+disappears. `board_remarks` / `spiega remarks` return what the agent has not
+been shown yet, oldest first, and keep the watermark on the server where the
+agent cannot reset it; `all` re-reads everything standing. The reader's remarks
+are not spoken by the narrator and do not count as lines said, so a remark in
+the middle of a script does not move any line off its step.
 
 ## Saying something *about* a thing
 

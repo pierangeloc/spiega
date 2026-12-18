@@ -77,7 +77,7 @@ spiega mcp-config --shape toml     # Codex
 ```
 
 Tools: `board_say`, `board_draw`, `board_step`, `board_tag`, `board_script`,
-`board_replay`, `board_clear`,
+`board_remarks`, `board_replay`, `board_clear`,
 `board_snapshot`, `board_url`. The descriptions carry the same guidance as the
 skill, so a client that only reads tool descriptions still behaves.
 
