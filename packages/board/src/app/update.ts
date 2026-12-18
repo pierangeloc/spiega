@@ -220,6 +220,7 @@ function selectChapter(model: Model, rawChapter: ChapterRef, keepTape = false): 
     mapOpen: false,
     codePeek: null,
     remarking: null,
+    contextMenu: null,
     changed: removeChanged(model.changed, chapter),
   };
 
@@ -242,7 +243,7 @@ function selectChapter(model: Model, rawChapter: ChapterRef, keepTape = false): 
 
 function openMap(model: Model, keepTape = false): UpdateResult {
   if (model.replay.active) return noCmds(model);
-  let nextModel: Model = { ...model, mapOpen: true, codePeek: null, remarking: null };
+  let nextModel: Model = { ...model, mapOpen: true, codePeek: null, remarking: null, contextMenu: null };
   const cmds: Cmd[] = [];
   if (!keepTape) {
     const tapeWhole = worthAnOutline(model.board);
@@ -838,6 +839,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
         return noCmds(model);
       }
       if (key === 'Escape') {
+        if (model.contextMenu) return noCmds({ ...model, contextMenu: null });
         if (model.remarking || model.remarkMode) return noCmds({ ...model, remarking: null, remarkMode: false });
         if (model.codePeek) return noCmds({ ...model, codePeek: null });
         if (model.exportMenuOpen) return noCmds({ ...model, exportMenuOpen: false });
@@ -891,7 +893,7 @@ function transition(model: Model, msg: Msg): UpdateResult {
       if (!canRemark(model)) return noCmds(model);
       const quote = msg.quote?.trim();
       return noCmds({
-        ...model, remarkMode: false, codePeek: null,
+        ...model, remarkMode: false, codePeek: null, contextMenu: null,
         remarking: { chapter: model.viewing, ...(msg.on != null ? { on: msg.on } : { line: msg.line }), ...(quote ? { quote } : {}) },
       });
     }
@@ -900,7 +902,20 @@ function transition(model: Model, msg: Msg): UpdateResult {
       return noCmds({ ...model, remarking: null, remarkMode: false });
 
     case 'toggleRemarkMode':
-      return noCmds(canRemark(model) ? { ...model, remarkMode: !model.remarkMode, remarking: null } : model);
+      return noCmds(canRemark(model) ? { ...model, remarkMode: !model.remarkMode, remarking: null, contextMenu: null } : model);
+
+    /* Only remarking lives on the menu so far, so a board that cannot be
+       written on opens none and the browser's own menu shows instead. */
+    case 'openContextMenu':
+      if (!canRemark(model)) return noCmds(model);
+      return noCmds({
+        ...model,
+        contextMenu: { on: msg.on, x: msg.x, y: msg.y },
+        remarkMode: false, codePeek: null, exportMenuOpen: false, legendOpen: false,
+      });
+
+    case 'closeContextMenu':
+      return model.contextMenu ? noCmds({ ...model, contextMenu: null }) : noCmds(model);
 
     /* Sent as the op it is. The page never adds the remark to its own copy of
        the board: the server's patch brings it back, so what is on screen is

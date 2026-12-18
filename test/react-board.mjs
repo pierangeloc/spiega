@@ -136,9 +136,38 @@ test('the words the reader picked out of a line are marked in the rail, and only
   assert.ok(html.includes('those words are not in that line'), 'and the other says it fell back');
 });
 
+test('a right-click on a box or an arrow offers a remark on it, without the mode first', () => {
+  const ops = [
+    { op: 'node', id: 'orders', label: 'Orders' },
+    { op: 'node', id: 'db', label: 'DB' },
+    { op: 'edge', from: 'orders', to: 'db' },
+  ];
+  const store = createFixtureStore({ ops, railOpen: true });
+  store.dispatch({ type: 'linkChanged', status: 'idle' });
+  store.dispatch({ type: 'openContextMenu', on: 'orders>db', x: 40, y: 60 });
+  let html = renderBoard(store);
+  assert.ok(html.includes('id="context-menu"'));
+  assert.ok(html.includes('Remark on this arrow'));
+
+  store.dispatch({ type: 'keyDown', key: 'Escape' });
+  assert.equal(store.getSnapshot().contextMenu, null, 'Esc closes the menu');
+
+  store.dispatch({ type: 'openContextMenu', on: 'orders', x: 40, y: 60 });
+  assert.ok(renderBoard(store).includes('Remark on this box'));
+  store.dispatch({ type: 'remarkStart', on: 'orders' });
+  const model = store.getSnapshot();
+  assert.equal(model.contextMenu, null, 'choosing the item closes the menu');
+  assert.equal(model.remarking?.on, 'orders', 'and opens the input on that box');
+  html = renderBoard(store);
+  assert.ok(html.includes('id="remark-input"') && !html.includes('id="context-menu"'));
+});
+
 test('a file cannot be written on: no remark buttons in an export', () => {
-  const html = renderBoard(fixtureStore(true));
+  const store = fixtureStore(true);
+  const html = renderBoard(store);
   assert.ok(!html.includes('remark-add') && !html.includes('remark-mode'));
+  store.dispatch({ type: 'openContextMenu', on: 'predict', x: 0, y: 0 });
+  assert.equal(store.getSnapshot().contextMenu, null, 'nor a menu to start one from');
 });
 
 test('an empty transcript says so, as the old rail does', () => {

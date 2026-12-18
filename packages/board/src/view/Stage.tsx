@@ -141,6 +141,10 @@ export function Stage({ model, dispatch }: {
     <div className={`stage${model.remarkMode ? ' remarking' : ''}`} id="stage" ref={stage}
       onPointerDown={e => {
         const target = e.target as Element;
+        if (target.closest('.context-menu')) return;
+        if (model.contextMenu) dispatch({ type: 'closeContextMenu' });
+        // the other buttons belong to the context menu, not to panning or walking steps
+        if (e.button !== 0) return;
         if (target.closest('.steps, .blank code, .warnings, .caption, .tools, .legend, .ref-pill, .code-peek, .remark-input')) return;
         drag.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, node: target.closest<SVGGElement>('g[data-node]')?.dataset.node ?? null, edge: target.closest<SVGGElement>('g[data-edge]')?.dataset.edge ?? null };
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -159,7 +163,22 @@ export function Stage({ model, dispatch }: {
         drag.current = null;
       }}
       onPointerCancel={() => { drag.current = null; }}
-      onDoubleClick={e => { if (!(e.target as Element).closest('.tools, .code-peek')) dispatch({ type: 'fit', smooth: true }); }}>
+      onContextMenu={e => {
+        const target = e.target as Element;
+        const on = target.closest<SVGGElement>('g[data-node]')?.dataset.node
+          ?? target.closest<SVGGElement>('g[data-edge]')?.dataset.edge;
+        // anywhere else, the browser's own menu: nothing of ours to offer there
+        if (on == null || !canRemark(model)) return;
+        e.preventDefault();
+        const r = e.currentTarget.getBoundingClientRect();
+        // kept inside the stage, so a box near the right or bottom edge still shows the whole menu
+        dispatch({
+          type: 'openContextMenu', on,
+          x: Math.max(4, Math.min(e.clientX - r.left, r.width - 200)),
+          y: Math.max(4, Math.min(e.clientY - r.top, r.height - 48)),
+        });
+      }}
+      onDoubleClick={e => { if (!(e.target as Element).closest('.tools, .code-peek, .context-menu')) dispatch({ type: 'fit', smooth: true }); }}>
       <div
         className="pan"
         id="pan"
@@ -274,6 +293,15 @@ export function Stage({ model, dispatch }: {
         ) : null}
       </div>
       {model.codePeek ? <CodePeek peek={model.codePeek} dispatch={dispatch} /> : null}
+      {model.contextMenu ? (
+        <div className="context-menu" id="context-menu" role="menu"
+          style={{ left: `${model.contextMenu.x}px`, top: `${model.contextMenu.y}px` }}>
+          <button type="button" className="btn" role="menuitem" autoFocus
+            onClick={() => dispatch({ type: 'remarkStart', on: model.contextMenu!.on })}>
+            {model.contextMenu.on.includes('>') ? 'Remark on this arrow…' : 'Remark on this box…'}
+          </button>
+        </div>
+      ) : null}
       {model.caption ? <div className={`caption on${model.caption.problem ? ' problem' : ''}`} id="caption" dangerouslySetInnerHTML={{ __html: mdish(model.caption.text) }} /> : null}
       <Steps model={model} dispatch={dispatch} />
       <div className="tools" id="tools">
@@ -283,7 +311,7 @@ export function Stage({ model, dispatch }: {
           <button
             className={`btn tool${model.remarkMode ? ' on' : ''}`}
             id="remark-mode"
-            title="remark on a box or an arrow: click it (Esc to stop)"
+            title="remark on a box or an arrow: click it (Esc to stop), or right-click it any time"
             aria-label="remark on a box or an arrow"
             aria-pressed={model.remarkMode}
             onClick={() => dispatch({ type: 'toggleRemarkMode' })}

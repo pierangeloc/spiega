@@ -98,6 +98,8 @@ export type Msg =
   | { readonly type: 'remarkSend', readonly text: string, readonly quote?: string }
   | { readonly type: 'remarkDelete', readonly line: number }
   | { readonly type: 'toggleRemarkMode' }
+  | { readonly type: 'openContextMenu', readonly on: string, readonly x: number, readonly y: number }
+  | { readonly type: 'closeContextMenu' }
   | { readonly type: 'requestExport', readonly scope: 'all' | 'chapter' }
   | { readonly type: 'setCaption', readonly caption: Caption | null };
 

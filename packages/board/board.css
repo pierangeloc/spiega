@@ -467,6 +467,11 @@
   @media (hover:none),(max-width:640px){.remark-add{opacity:.7}}
   .remark-add:hover{color:var(--shadow);border-color:var(--shadow)}
   .stage.remarking{cursor:crosshair}
+  /* Opened by a right-click on a box or an arrow; drawn like the export sheet. */
+  .context-menu{position:absolute;z-index:25;display:flex;flex-direction:column;gap:4px;padding:6px;
+    background:var(--panel);border:1.5px solid var(--ink);border-radius:13px;
+    box-shadow:4px 4px 0 rgba(35,30,22,.18);cursor:default}
+  .context-menu .btn{border:none;padding:5px 11px;text-align:left;white-space:nowrap}
   .remark-input{
     position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;
     width:min(460px, calc(100vw - 24px));display:flex;flex-direction:column;gap:7px;padding:10px 12px;

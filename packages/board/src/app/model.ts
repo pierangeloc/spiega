@@ -60,6 +60,13 @@ export type RemarkDraft = {
   readonly quote?: string,
 };
 
+/** A right-click on a box or an arrow: what it was on, and where on the stage the menu opens. */
+export type ContextMenu = {
+  readonly on: string,
+  readonly x: number,
+  readonly y: number,
+};
+
 /** Index into `board.chapters`, or `null` for the live chapter. */
 export type ChapterRef = number | null;
 
@@ -139,6 +146,8 @@ export type Model = {
   readonly remarking: RemarkDraft | null,
   /** While on, clicking a box or an arrow remarks on it instead of walking its steps. */
   readonly remarkMode: boolean,
+  /** The menu a right-click opens on a box or an arrow, so a remark does not need the mode first. */
+  readonly contextMenu: ContextMenu | null,
   readonly caption: Caption | null,
 };
 
@@ -228,6 +237,7 @@ export function init(options: InitOptions = {}): Model {
     codePeek: null,
     remarking: null,
     remarkMode: false,
+    contextMenu: null,
     caption: null,
   };
 }
